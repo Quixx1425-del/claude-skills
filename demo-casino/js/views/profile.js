@@ -14,7 +14,7 @@ export function renderProfile(app) {
       <div class="avatar lg" data-av></div>
       <div><h1 data-name></h1><p class="muted" data-since></p></div>
       <div class="bal"><div class="muted">Virtueller Kontostand</div><div class="v money" data-bal></div>
-        <div class="profile-links"><a class="btn" href="#leaderboard">Rangliste</a><a class="btn" href="#settings">Einstellungen</a></div></div>
+        <div class="profile-links"><a class="btn" href="#leaderboard">Rangliste</a><a class="btn" href="#send">Geld schicken</a><a class="btn" href="#settings">Einstellungen</a></div></div>
     </section>
     <div class="stats" data-stats></div>
     <section class="card pad">
@@ -32,7 +32,7 @@ export function renderProfile(app) {
       <div class="pager" data-pager></div>
     </section>
     <section class="card pad" style="margin-top:16px" data-transfers hidden>
-      <div class="section-head"><h2>Überweisungen</h2><a class="muted" href="#leaderboard">Geld schicken über die Rangliste</a></div>
+      <div class="section-head"><h2>Überweisungen</h2><a class="muted" href="#send">Geld schicken</a></div>
       <div data-tlist></div>
     </section>
   </div>`);

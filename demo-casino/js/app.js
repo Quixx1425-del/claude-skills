@@ -8,6 +8,7 @@ import { createPlinkoView } from './views/plinko.js';
 import { renderMines } from './views/mines.js';
 import { renderFreefall } from './views/freefall.js';
 import { renderLeaderboard } from './views/leaderboard.js';
+import { renderSend } from './views/send.js';
 import { renderProfile } from './views/profile.js';
 import { renderSettings } from './views/settings.js';
 
@@ -21,6 +22,8 @@ const ROUTES = {
   leaderboard: { title: 'Rangliste', icon: 'trophy', render: renderLeaderboard },
   profile: { title: 'Profil', icon: 'profile', render: renderProfile },
   // on phones the settings are reached from the profile page (bottom bar has room for 6)
+  // the phone tab bar has room for 6: these two are linked from the profile there
+  send: { title: 'Geld schicken', short: 'Senden', icon: 'send', render: renderSend, noTab: true },
   settings: { title: 'Einstellungen', short: 'Optionen', icon: 'settings', render: renderSettings, noTab: true },
 };
 
