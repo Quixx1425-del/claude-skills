@@ -37,7 +37,7 @@ export async function detectServer() {
     clearTimeout(t);
     const data = await res.json().catch(() => null);
     if (!data || data.api !== true) return null;
-    return { user: data.ok ? data.user : null };
+    return { user: data.ok ? data.user : null, inbox: data.inbox || [] };
   } catch {
     return null;
   }
@@ -110,7 +110,8 @@ export class RemoteAccount {
 
   async refresh() {
     if (this.pending.size || this.reserved) return;
-    const { user } = await this.serial(() => api('me'));
+    const { user, inbox } = await this.serial(() => api('me'));
+    for (const g of inbox || []) this.emit('gift', g);
     if (this.pending.size || this.reserved) return;
     this.apply(user);
     this.emit('change');
@@ -191,6 +192,16 @@ export class RemoteAccount {
     this.emit('bet', round);
     this.emit('change');
     return { round, fall };
+  }
+
+  // Sends money to another player (booked on the server in one step).
+  async sendMoney(to, amount) {
+    if (!Number.isInteger(amount) || amount < 10) throw new GameError('amount', 'Mindestens 0,10 $ schicken.');
+    if (amount > this.shownBalance) throw new GameError('funds', 'Nicht genug Guthaben.');
+    const data = await this.serial(() => api('send', { to, amount }));
+    this.apply(data.user);
+    this.emit('change');
+    return data.sent;
   }
 
   launch(roundId) {

@@ -41,6 +41,7 @@ async function boot() {
     const server = await detectServer();
     if (server) {
       app.store = new ServerStore();
+      app.inbox = server.inbox;
       if (server.user) start(server.user);
       else renderAuth('server-register');
       return;
@@ -241,6 +242,7 @@ function start(state, isNew = false) {
 
   acc.on((type, data) => {
     if (type === 'change') { syncWallet(); syncName(); bonusTick(); }
+    if (type === 'gift') { toast(`${data.from} hat dir ${fmtMoney(data.amount)} geschickt!`, 'gold', 6000); sfx.bonus(); }
     if (type === 'saveerror') toast('Speichern fehlgeschlagen – wird erneut versucht.', 'bad', 4500);
     if (type === 'saved') toast('Gespeichert.', 'good', 1800);
   });
@@ -254,6 +256,14 @@ function start(state, isNew = false) {
   document.addEventListener('visibilitychange', onVisible);
   window.addEventListener('pagehide', () => { acc.flush().catch(() => {}); });
   route();
+  // money other players sent while you were away
+  for (const g of app.inbox || []) acc.emit('gift', g);
+  app.inbox = null;
+  // server mode: look for new money and changes from other devices now and then
+  if (app.store.mode === 'server') {
+    const poll = setInterval(() => { if (document.visibilityState === 'visible') acc.refresh().catch(() => {}); }, 20000);
+    app.cleanup.push(() => clearInterval(poll));
+  }
   if (isNew) toast('Willkommen! 1.000 $ Startguthaben wurden gutgeschrieben.', 'gold', 4500);
 }
 

@@ -535,6 +535,33 @@ p { margin: 0; }
   .lb-me { grid-template-columns: auto minmax(0, 1fr); } .lb-me .lb-bal { grid-column: 1 / -1; }
   .profile-links { justify-content: flex-start; }
 }
+/* ---------- Spielerprofil & Überweisen ---------- */
+.lb-step, .lb-row, .lb-me { cursor: pointer; transition: background .15s, transform .15s; }
+.lb-row:hover, .lb-row:focus-visible { background: var(--surface-2); }
+.lb-step:hover .lb-av, .lb-step:focus-visible .lb-av { transform: scale(1.05); }
+.lb-av { transition: transform .15s; }
+.lb-search { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
+.lb-search .input { height: 46px; }
+.dialog.pl { position: relative; width: min(620px, 100%); max-height: calc(100vh - 40px); overflow: auto; }
+.pl-x { position: absolute; right: 12px; top: 8px; background: none; border: 0; color: var(--ink-2); font-size: 30px; line-height: 1; padding: 4px 8px; }
+.pl-head { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 14px; align-items: center; padding-right: 30px; }
+.pl-head h2 { margin: 0; overflow: hidden; text-overflow: ellipsis; }
+.pl-head p { margin: 4px 0 0; font-size: 13px; }
+.pl-bal { text-align: right; } .pl-bal span { display: block; font-size: 12px; } .pl-bal b { font: 700 20px/1.2 var(--display); }
+.pl-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 16px 0; }
+.pl-stats .stat { padding: 10px 12px; } .pl-stats .stat .v { font-size: 16px; margin-top: 3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pl-send { display: grid; gap: 10px; padding: 14px; border-radius: 16px; background: var(--bg-2); border: 1px solid rgba(255, 200, 87, .3); }
+.pl-send h3 { margin: 0; }
+.pl-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
+.pl-row .wrap { position: relative; } .pl-row .wrap span { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); color: var(--ink-3); font-weight: 800; }
+.pl-row .input { padding-left: 30px; height: 48px; }
+.pl-hint { font-size: 13px; }
+.dialog.pl .htable td { padding: 8px 6px; font-size: 13px; }
+@media (max-width: 600px) {
+  .pl-head { grid-template-columns: auto minmax(0, 1fr); } .pl-bal { grid-column: 1 / -1; text-align: left; }
+  .pl-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .dialog.pl { padding: 18px; }
+}
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }

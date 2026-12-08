@@ -2,6 +2,7 @@ import { fmtMult } from '../plinko-engine.js';
 import { roundInfo } from '../games.js';
 import { HISTORY_CAP, BONUS_AMOUNT } from '../account.js';
 import { h, $, $$, esc, fmtMoney, fmtSigned, fmtNum, fmtTime, fmtDate, heat, initials } from '../ui.js';
+import { api } from '../remote.js';
 
 const PER_PAGE = 15;
 
@@ -29,6 +30,10 @@ export function renderProfile(app) {
         </div></div>
       <div class="scroll" data-table></div>
       <div class="pager" data-pager></div>
+    </section>
+    <section class="card pad" style="margin-top:16px" data-transfers hidden>
+      <div class="section-head"><h2>Überweisungen</h2><a class="muted" href="#leaderboard">Geld schicken über die Rangliste</a></div>
+      <div data-tlist></div>
     </section>
   </div>`);
 
@@ -107,6 +112,19 @@ export function renderProfile(app) {
     const p = e.target.closest('[data-p]');
     if (p && !p.disabled) { page += +p.dataset.p; renderTable(); }
   });
+
+  async function loadTransfers() {
+    if (app.store.mode !== 'server') return;
+    try {
+      const { list } = await api('transfers');
+      const box = $('[data-transfers]', el); box.hidden = false;
+      $('[data-tlist]', el).innerHTML = list.length ? `<table class="htable"><tbody>${list.map((t) => `<tr>
+        <td>${esc(fmtTime(t.t))}</td><td>${t.out ? 'an' : 'von'} <b>${esc(t.name)}</b></td>
+        <td class="r money ${t.out ? 'neg' : 'pos'}">${t.out ? '−' : '+'}${fmtMoney(t.amount)}</td></tr>`).join('')}</tbody></table>`
+        : '<div class="empty">Noch kein Geld geschickt oder bekommen.</div>';
+    } catch { /* offline: the section stays hidden */ }
+  }
+  loadTransfers();
 
   function all() { renderHead(); drawChart(); renderTable(); }
   all();

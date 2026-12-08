@@ -369,6 +369,66 @@ async function leaderboard(env, req) {
   });
 }
 
+// ---------------------------------------------------------------- players & transfers
+// Public profile of a player (stats and the last rounds), opened from the ranking.
+async function player(env, url, me) {
+  const key = String(url.searchParams.get('name') || '').trim().toLowerCase();
+  const u = key && await env.DB.prepare('SELECT * FROM users WHERE name_key = ?').bind(key).first();
+  if (!u) return fail(404, 'noplayer', 'Diesen Spieler gibt es nicht.');
+  const ahead = await env.DB.prepare('SELECT COUNT(*) AS n FROM users WHERE balance > ?').bind(u.balance).first();
+  const history = JSON.parse(u.history);
+  const games = {};
+  for (const r of history) games[r.g || 'plinko'] = (games[r.g || 'plinko'] || 0) + 1;
+  // the last rounds, without ids and seeds
+  const recent = history.slice(0, 12).map(({ id, seed, ...r }) => r);
+  return json({
+    api: true, ok: true,
+    player: { name: u.name, created: u.created, balance: u.balance, rank: ahead.n + 1, stats: JSON.parse(u.stats), games, recent, me: u.id === me.id },
+  });
+}
+
+const SEND_MIN = 10; // 0,10 $
+// Sends money to another player. One SQL statement moves the money (atomic:
+// either both balances change or neither), the log entry is written in the
+// same batch only if the money moved.
+async function send(env, req, me) {
+  const { to = '', amount } = await readJson(req);
+  if (!Number.isInteger(amount) || amount < SEND_MIN) return fail(400, 'amount', 'Mindestens 0,10 $ schicken.');
+  if (amount > 1e12) return fail(400, 'amount', 'Betrag zu groß.');
+  const other = await env.DB.prepare('SELECT id, name FROM users WHERE name_key = ?').bind(String(to).trim().toLowerCase()).first();
+  if (!other) return fail(404, 'noplayer', 'Diesen Spieler gibt es nicht.');
+  if (other.id === me.id) return fail(400, 'self', 'Du kannst dir nicht selbst Geld schicken.');
+  const now = Date.now();
+  const [moved] = await env.DB.batch([
+    env.DB.prepare(
+      `UPDATE users SET balance = balance + CASE WHEN id = ?1 THEN -?3 ELSE ?3 END, ver = ver + 1
+       WHERE id IN (?1, ?2) AND (SELECT balance FROM users WHERE id = ?1) >= ?3
+         AND (SELECT COUNT(*) FROM users WHERE id IN (?1, ?2)) = 2`,
+    ).bind(me.id, other.id, amount),
+    env.DB.prepare(
+      'INSERT INTO transfers (from_id, to_id, from_name, to_name, amount, t) SELECT ?1, ?2, ?3, ?4, ?5, ?6 WHERE changes() = 2',
+    ).bind(me.id, other.id, me.name, other.name, amount, now),
+  ]);
+  if (moved.meta.changes !== 2) return fail(400, 'funds', 'Nicht genug Guthaben.');
+  const fresh = await env.DB.prepare('SELECT * FROM users WHERE id = ?').bind(me.id).first();
+  return json({ api: true, ok: true, sent: { to: other.name, amount, t: now }, user: publicUser(fresh) });
+}
+
+// Your own transfers (sent and received), newest first.
+async function transfers(env, me) {
+  const { results } = await env.DB.prepare(
+    'SELECT from_id, from_name, to_name, amount, t FROM transfers WHERE from_id = ?1 OR to_id = ?1 ORDER BY t DESC LIMIT 30',
+  ).bind(me.id).all();
+  return json({ api: true, ok: true, list: results.map((r) => ({ out: r.from_id === me.id, name: r.from_id === me.id ? r.to_name : r.from_name, amount: r.amount, t: r.t })) });
+}
+
+// Money received since the last look: shown once as a message, then marked seen.
+async function inbox(env, me) {
+  const { results } = await env.DB.prepare('SELECT id, from_name, amount, t FROM transfers WHERE to_id = ? AND seen = 0 ORDER BY t').bind(me.id).all();
+  if (results.length) await env.DB.prepare(`UPDATE transfers SET seen = 1 WHERE id IN (${results.map(() => '?').join(',')})`).bind(...results.map((r) => r.id)).run();
+  return results.map((r) => ({ from: r.from_name, amount: r.amount, t: r.t }));
+}
+
 // ---------------------------------------------------------------- static files
 const SECURITY = { 'x-content-type-options': 'nosniff', 'referrer-policy': 'same-origin', 'x-frame-options': 'DENY' };
 function serveStatic(req, url) {
@@ -402,7 +462,10 @@ export default {
       const me = await sessionUser(env, req);
       // Not being logged in is a normal state for /api/me, not an error.
       if (!me) return fail(route === 'GET /api/me' ? 200 : 401, 'auth', 'Nicht angemeldet');
-      if (route === 'GET /api/me') return json({ api: true, ok: true, user: publicUser(me) });
+      if (route === 'GET /api/me') return json({ api: true, ok: true, user: publicUser(me), inbox: await inbox(env, me) });
+      if (route === 'GET /api/player') return await player(env, url, me);
+      if (route === 'POST /api/send') return await send(env, req, me);
+      if (route === 'GET /api/transfers') return await transfers(env, me);
       if (route === 'POST /api/play') return await play(env, req, me);
       if (route === 'POST /api/bonus') return await bonus(env, req, me);
       if (route === 'POST /api/mines/start') return await minesStart(env, req, me);

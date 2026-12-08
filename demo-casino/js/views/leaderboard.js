@@ -2,6 +2,7 @@
 // own every few seconds while the page is open and visible.
 import { api } from '../remote.js';
 import { h, $, esc, fmtMoney, initials, tweenNumber } from '../ui.js';
+import { openPlayer } from './player.js';
 
 const REFRESH_MS = 10000;
 const MEDAL = ['#ffd23f', '#c9d2e3', '#e0a066'];
@@ -9,10 +10,11 @@ const MEDAL = ['#ffd23f', '#c9d2e3', '#e0a066'];
 export function renderLeaderboard(app) {
   const el = h(`<div class="lb">
     <section class="card pad lb-head">
-      <div><h1>Rangliste</h1><p class="muted">Alle Spieler nach Guthaben. Aktualisiert sich automatisch.</p></div>
+      <div><h1>Rangliste</h1><p class="muted">Alle Spieler nach Guthaben. Tippe auf einen Spieler für seine Statistiken oder um ihm Geld zu schicken.</p></div>
       <div class="lb-meta"><span class="lb-live"><i></i><span data-upd>lädt …</span></span><span class="muted" data-total></span></div>
     </section>
-    <section class="lb-me card pad" data-me hidden></section>
+    <form class="lb-search" novalidate><input class="input" name="q" placeholder="Spieler suchen …" autocomplete="off" maxlength="20" aria-label="Spieler suchen"><button class="btn" type="submit">Öffnen</button></form>
+    <section class="lb-me card pad" data-me data-player="" hidden></section>
     <section class="lb-podium" data-podium></section>
     <section class="card lb-list"><div data-list></div></section>
   </div>`);
@@ -48,7 +50,7 @@ export function renderLeaderboard(app) {
     // own place
     const meBox = $('[data-me]', el);
     if (d.me) {
-      meBox.hidden = false;
+      meBox.hidden = false; meBox.dataset.player = d.me.name;
       meBox.innerHTML = `<div class="lb-rank big">#${d.me.rank}</div><div><div class="muted">Dein Platz</div><b>${esc(d.me.name)}</b></div><div class="lb-bal money" data-mebal></div>`;
       animateMoney($('[data-mebal]', meBox), '§me', d.me.balance);
     } else meBox.hidden = true;
@@ -57,7 +59,7 @@ export function renderLeaderboard(app) {
     const order = top3.length === 3 ? [1, 0, 2] : top3.map((_, i) => i);
     $('[data-podium]', el).innerHTML = order.map((i) => {
       const r = top3[i];
-      return `<div class="lb-step p${i + 1} ${r.name === me ? 'is-me' : ''}">
+      return `<div class="lb-step p${i + 1} ${r.name === me ? 'is-me' : ''}" data-player="${esc(r.name)}" role="button" tabindex="0">
         <div class="lb-av" style="--m:${MEDAL[i]}">${esc(initials(r.name))}<span class="lb-medal">${r.rank}</span></div>
         <div class="lb-name">${esc(r.name)}${r.name === me ? ' <span class="lb-you">Du</span>' : ''}</div>
         <div class="lb-bal money" data-bal="${esc(r.name)}"></div>${moveBadge(r.name, r.rank)}
@@ -65,7 +67,7 @@ export function renderLeaderboard(app) {
     }).join('');
     // the rest
     const rest = d.top.slice(3);
-    $('[data-list]', el).innerHTML = rest.length ? rest.map((r) => `<div class="lb-row ${r.name === me ? 'is-me' : ''}">
+    $('[data-list]', el).innerHTML = rest.length ? rest.map((r) => `<div class="lb-row ${r.name === me ? 'is-me' : ''}" data-player="${esc(r.name)}" role="button" tabindex="0">
         <div class="lb-rank">${r.rank}</div>
         <div class="lb-av sm">${esc(initials(r.name))}</div>
         <div class="lb-name">${esc(r.name)}${r.name === me ? ' <span class="lb-you">Du</span>' : ''}${moveBadge(r.name, r.rank)}</div>
@@ -100,6 +102,13 @@ export function renderLeaderboard(app) {
     const s = Math.round((Date.now() - lastOk) / 1000);
     $('[data-upd]', el).textContent = s < 2 ? 'gerade aktualisiert' : `vor ${s} s aktualisiert`;
   }, 1000);
+  const open = (name) => openPlayer(app, name, { onSent: load });
+  el.addEventListener('click', (e) => { const t = e.target.closest('[data-player]'); if (t && t.dataset.player) open(t.dataset.player); });
+  el.addEventListener('keydown', (e) => {
+    const t = e.target.closest('[data-player]');
+    if (t && t.dataset.player && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); open(t.dataset.player); }
+  });
+  $('.lb-search', el).addEventListener('submit', (e) => { e.preventDefault(); const q = e.target.q.value.trim(); if (q) open(q); });
   load(); schedule();
 
   return {
