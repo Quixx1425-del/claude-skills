@@ -16,10 +16,20 @@ const VIEW = 440;         // world px that should fit both ways
 // screen heights (Hs): gravity ≈ 4.4 Hs/s², top speed ≈ 3.4–3.9 Hs/s, a hit
 // throws him up at 1–2 Hs/s, one bounce cycle (up, apex, down) takes ~1 s and
 // the camera stays locked on him. Here 1 Hs = VIEW = 440 world px.
-const GRAV = 1950;        // px/s²
-const V_TERM = 1550;      // top falling speed, px/s
+const GRAV = 2110;        // 4.8 Hs/s² (median of 814 measured frames)
+const V_TERM = 2200;      // 5 Hs/s; in practice hits stop him earlier (median 3.4 Hs/s before a hit)
+const HS = 440;           // one screen height in world px
+// A hit mostly brakes him: speed after a hit = speed before × U(−0.28, 0.87)
+// (measured: median +0.6 Hs/s, IQR −0.2…+1.8); sideways kick 0.35–1.2 Hs/s.
+const hitVy = (vy) => Math.max(vy, 1.2 * HS) * (-0.28 + Math.random() * 1.15);
+const hitVx = () => (0.25 + Math.random() * 1.25) * HS;
+// Time between hits (log-normal) as measured: normal/ante rounds median 0.83 s,
+// chaos rounds 0.57 s. Spawning ahead adds a little, hence the smaller values.
+const nextHitIn = (chaos) => (chaos ? 0.33 : 0.68) * Math.exp(0.95 * gauss());
+function gauss() { let u = 0, v = 0; while (!u) u = Math.random(); while (!v) v = Math.random(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); }
 const DEPTH_K = 2.2;      // the fall is drawn 2.2× longer than the server's depth scale, so rounds last as long as in the reference
-const CAM_Y = 0.55;       // he stays at 50 % width, 55 % height of the screen
+const CAM_Y = 0.55;
+const SKY_PAD = 450;      // the sky reaches this far beyond the ground scene on both sides       // he stays at 50 % width, 55 % height of the screen
 const ZONE_X = { tramp: 72, truck: 205, tower: 420, dome: 640 };
 const GRASS_X = [318, 528, 745];
 const OUT = '#1f1d26';
@@ -507,12 +517,12 @@ export function createFreefallScene(canvas) {
     const evs = fall ? fall.events : [];
     const free = (x, y, d) => Math.abs(x - S.path(y)) > d && !evs.some((e) => Math.abs(e.y - y) < 110 && Math.abs(x - S.path(e.y)) < 170);
     // far layer: faint small clouds (or stars) moving slower than the camera
-    for (let i = 0; i < Math.round(30 * DEPTH_K); i++) {
-      S.decor.push({ z: 0.45, x: -200 + r() * (W_WORLD + 400), y: -300 + r() * (G * 0.45 + 900), w: 60 + r() * 60, ph: r() * 6, vx: (r() - 0.5) * 10, kind: chaos ? 'star' : 'cloud' });
+    for (let i = 0; i < Math.round(30 * DEPTH_K * 1.8); i++) {
+      S.decor.push({ z: 0.45, x: -SKY_PAD - 200 + r() * (W_WORLD + 2 * SKY_PAD + 400), y: -300 + r() * (G * 0.45 + 900), w: 60 + r() * 60, ph: r() * 6, vx: (r() - 0.5) * 10, kind: chaos ? 'star' : 'cloud' });
     }
     // play layer: big clouds and props in the same plane as the stuntman
-    for (let i = 0; i < Math.round(260 * DEPTH_K); i++) {
-      const y = 380 + r() * (G - 1400), x = -120 + r() * (W_WORLD + 240);
+    for (let i = 0; i < Math.round(260 * DEPTH_K * 2.1); i++) {
+      const y = 380 + r() * (G - 1400), x = -SKY_PAD - 120 + r() * (W_WORLD + 2 * SKY_PAD + 240);
       const k = r();
       const kind = chaos ? (k < 0.55 ? 'sat' : k < 0.8 ? 'cap' : 'star') : (k < 0.55 ? 'cloud' : k < 0.9 ? 'cap' : 'bird');
       const w = kind === 'cloud' ? 150 + r() * 120 : 0;
@@ -531,6 +541,7 @@ export function createFreefallScene(canvas) {
       planeX: DOOR_X, planeY: FF.PLANE_Y, evI: 0, used: new Set(), parts: [], labels: [], fx: [], shake: 0, flash: 0,
       mb: 0, pulse: 0, banner: null, space: 0, flipT: 1, flipDir: 1, flipBase: 0, flipDur: 0.55, squash: 0, bounces: 0,
       truckBroken: false, towerBroken: false, truckBounce: 0, trampSag: 0, birdOn: false, contact: false, landT: 0, engineShake: 0,
+      ft: 0, nextBump: 0.5, bump: null, ride: null,
     });
   }
 
@@ -654,15 +665,19 @@ export function createFreefallScene(canvas) {
     if (ph === 'result') { if (S.t >= 1.7) finish(); }
   }
 
-  function physics(dt, k = 3, damp = 2) {
+  function physics(dt) {
     S.vy += GRAV * dt;
-    if (S.vy > V_TERM) S.vy -= (S.vy - V_TERM) * Math.min(1, 4 * dt);
+    if (S.vy > V_TERM) S.vy -= (S.vy - V_TERM) * Math.min(1, 25 * dt); // firm cap: never much above 5 Hs/s
     S.y += S.vy * dt;
     S.dMax = Math.max(S.dMax, S.y);
-    // on the last stretch he is steered firmly onto his landing spot (critically damped)
+    // Sideways he flies freely: the speed only changes at hits (as measured on the
+    // reference). Near the sides of the sky he is steered back gently, and on the
+    // last stretch he is steered firmly onto his landing spot (critically damped).
     const near = S.fall.end.type === 'ground' ? smooth((S.dMax - (S.fall.end.y - 2600)) / 2000) : 0;
-    const kk = lerp(k, 40, near), dd = lerp(damp, 2 * Math.sqrt(40), near);
-    S.vx += ((targetX(S.dMax) - S.x) * kk - S.vx * dd) * dt;
+    const edge = S.x - clamp(S.x, -SKY_PAD + 150, W_WORLD + SKY_PAD - 150);
+    let ax = -edge * 4 - (edge ? S.vx * 0.8 : 0);
+    if (near > 0) ax = lerp(ax, (S.endX - S.x) * 40 - S.vx * 2 * Math.sqrt(40), near);
+    S.vx += ax * dt;
     S.x += S.vx * dt;
     if (near > 0.85) S.x = lerp(S.x, S.endX, Math.min(1, dt * 10)); // touch down right on the spot
     if (S.flipT < 1) {
@@ -678,9 +693,19 @@ export function createFreefallScene(canvas) {
 
   function fallStep(dt) {
     const f = S.fall;
+    S.ft += dt;
+    if (S.ride) return rideStep(dt);
     physics(dt);
     S.pose = S.vy < 0 ? 'flail' : 'fall';
     const ev = f.events[S.evI];
+    for (let j = S.evI; j < Math.min(f.events.length, S.evI + 2); j++) {
+      const e = f.events[j];
+      if (e.y - S.y > 1.8 * HS) break;
+      const tt = (e.y - S.y) / Math.max(S.vy, 0.8 * HS);
+      const aim = clamp(S.x + S.vx * tt, -SKY_PAD + 60, W_WORLD + SKY_PAD - 60);
+      e.hx = lerp(e.hx ?? targetX(e.y), aim, Math.min(1, dt * 2.2));
+    }
+    bumps(dt, ev);
     if (ev) {
       const reach = ev.type === 'cloud' ? S.y + FEET >= ev.y - 18 : S.y >= ev.y;
       if (reach) { hit(ev, S.evI); S.evI++; }
@@ -695,8 +720,64 @@ export function createFreefallScene(canvas) {
     }
   }
 
+  // Between the server's events he also bumps into caps / satellites floating
+  // in the sky, as often as in the reference (every 0.73 s on average). These
+  // bumps only move him; they never change the counter.
+  function bumps(dt, ev) {
+    const f = S.fall;
+    const b = S.bump;
+    if (!b && S.ft >= S.nextBump) {
+      const ahead = (H / scale) * (1 - CAM_Y) + 40;          // just below the bottom edge
+      const y = S.y + ahead;
+      const prevY = S.evI ? f.events[S.evI - 1].y : FF.PLANE_Y;
+      const free = (!ev || ev.y - y > 170) && y - prevY > 110 && f.end.y - y > 1000;
+      if (free) {
+        const tt = ahead / Math.max(S.vy, 0.8 * HS);
+        S.bump = { x: clamp(S.x + S.vx * tt, -SKY_PAD + 60, W_WORLD + SKY_PAD - 60), y, kind: f.mode === 'chaos' ? 'sat' : 'cap', tilt: (Math.random() - 0.5) * 0.8 };
+      } else S.nextBump = S.ft + 0.15;
+      return;
+    }
+    if (!b) return;
+    // floating things drift a little towards him (like the satellites in the reference)
+    b.x = lerp(b.x, clamp(S.x + S.vx * (b.y - S.y) / Math.max(S.vy, 0.8 * HS), -SKY_PAD + 60, W_WORLD + SKY_PAD - 60), Math.min(1, dt * 2.5));
+    if (S.y >= b.y - 6) {
+      const sd = side(b.x);
+      S.bump = null;
+      S.nextBump = S.ft + nextHitIn(S.fall.mode === 'chaos');
+      if (Math.random() < 0.045 && S.vy > 0) {                 // lands on it and rides it down for a moment
+        S.ride = { kind: b.kind, x: b.x, y: b.y, t: 0, dur: 0.6 + Math.random() * 0.5, tilt: b.tilt };
+        S.vy = 0.2 * HS; S.vx = 0;
+        return;
+      }
+      S.vy = hitVy(S.vy); S.vx = 0.95 * S.vx + sd * hitVx(); S.vr += sd * (6 + Math.random() * 6);
+      S.fx.push({ kind: b.kind, x: b.x, y: b.y, vx: -sd * (120 + Math.random() * 160), vy: -120, rot: b.tilt, vr: -sd * 5, t: 0 });
+      burst(b.x, b.y - 10, 6, 'spark', ['#ffffff', '#ffe7a0'], 160);
+      sfx.pin(0.4);
+    }
+  }
+
+  // Standing on a sinking cap / satellite (0.2 Hs/s), then sliding off.
+  function rideStep(dt) {
+    const r = S.ride;
+    r.t += dt;
+    r.y += 0.2 * HS * dt;
+    S.y = r.y - 24 - FEET; S.x = lerp(S.x, r.x, Math.min(1, dt * 10));
+    S.dMax = Math.max(S.dMax, S.y);
+    S.rot += (0 - S.rot) * Math.min(1, dt * 8);
+    S.pose = 'stand';
+    const ev = S.fall.events[S.evI];
+    S.mb = counterAt(S.fallE, toE(Math.min(S.dMax, ev ? ev.y : S.fall.end.y)));
+    if (r.t >= r.dur || (ev && S.y >= ev.y - 40)) {
+      const sd = Math.random() < 0.5 ? -1 : 1;
+      S.fx.push({ kind: r.kind, x: r.x, y: r.y, vx: -sd * 140, vy: 0, rot: r.tilt, vr: -sd * 3, t: 0 });
+      S.vx = sd * (0.4 + Math.random() * 0.5) * HS; S.vy = 0.3 * HS; S.vr = sd * 4;
+      S.ride = null;
+    }
+  }
+
   function hit(ev, i) {
     S.used.add(i);
+    S.nextBump = S.ft + nextHitIn(S.fall.mode === 'chaos');
     const x = evX(ev), y = ev.y;
     ev.hx = x;
     const sd = side(x);
@@ -705,18 +786,18 @@ export function createFreefallScene(canvas) {
       burst(x, y, 16, 'spark', ['#ffd23f', '#fff1b8', '#ffffff'], 240);
       label('+2× EINSATZ', 'gold', 22); S.mb = ev.c; S.pulse = 1; sfx.pin(1);
     } else if (ev.type === 'cap') {
-      S.vy = -(520 + Math.random() * 160); S.vx += sd * (200 + Math.random() * 160); S.vr += sd * 9;
+      S.vy = hitVy(S.vy); S.vx = 0.95 * S.vx + sd * hitVx(); S.vr += sd * 9;
       S.fx.push({ kind: 'cap', x, y, vx: -sd * 220, vy: -200, rot: 0, vr: -sd * 7, t: 0 });
       burst(x, y, 10, 'spark', ['#ffffff', '#9fb8ff'], 220);
       label('MEGA! +0,2×', '#ffffff'); S.mb = ev.c; S.pulse = 1; sfx.pin(0.6);
     } else if (ev.type === 'satellite') {
-      S.vy = -(600 + Math.random() * 180); S.vx += sd * (260 + Math.random() * 180); S.vr += sd * 11;
+      S.vy = hitVy(S.vy); S.vx = 0.95 * S.vx + sd * hitVx(); S.vr += sd * 11;
       S.fx.push({ kind: 'sat', x, y, vx: -sd * 260, vy: -160, rot: 0, vr: -sd * 6, t: 0 });
       burst(x, y, 12, 'spark', ['#ffe7a0', '#8ff0ff', '#ffffff'], 240);
       label('SATELLIT! +0,2×', 'mint'); S.mb = ev.c; S.pulse = 1; sfx.pin(0.7);
     } else if (ev.type === 'flip') {
       S.flipT = 0; S.flipDir = ev.dir || 1; S.flipBase = S.rot; S.flipDur = 0.6;
-      S.vy = -(460 + Math.random() * 140); S.vx += sd * (160 + Math.random() * 140);
+      S.vy = hitVy(S.vy); S.vx = 0.95 * S.vx + sd * hitVx();
       S.fx.push({ kind: S.fall.mode === 'chaos' ? 'sat' : 'cap', x, y, vx: -sd * 200, vy: -180, rot: 0, vr: -sd * 6, t: 0 });
       label(ev.dir < 0 ? 'RÜCKWÄRTSSALTO! +0,1×' : 'VORWÄRTSSALTO! +0,1×', 'mint', 17); S.pulse = 0.6;
     } else if (ev.type === 'storm') {
@@ -928,6 +1009,12 @@ export function createFreefallScene(canvas) {
         else if (ev.type === 'cloud') cloud(c, 0, 8, 190, { line: '#8fb0de', lw: 2.5, squash: S.phase === 'cloudland' || S.phase === 'stuck' || S.phase === 'result' || S.phase === 'over' ? S.squash : 0 });
         c.restore();
       }
+      for (const b of [S.bump, S.ride]) {
+        if (!b) continue;
+        c.save(); c.translate(b.x, b.y);
+        if (b.kind === 'sat') drawSatellite(c, clock, b.tilt); else drawCap(c, clock, b.tilt);
+        c.restore();
+      }
       if (S.phase === 'zap' && S.stormX !== undefined) { c.save(); c.translate(S.x, S.y - 70); bolt(c, 0, 0, 1.3); c.restore(); }
     }
     for (const o of S.fx) {
@@ -966,7 +1053,7 @@ export function createFreefallScene(canvas) {
   function decor(d) {
     const sx = (d.x - cam.x * d.z) * scale, sy = (d.y - cam.y * d.z) * scale;
     if (sy < -260 * scale || sy > H + 260 * scale) return;
-    if (d.vx) { d.x += d.vx * 0.016; if (d.x < -260) d.x = W_WORLD + 240; else if (d.x > W_WORLD + 260) d.x = -240; }
+    if (d.vx) { d.x += d.vx * 0.016; if (d.x < -SKY_PAD - 260) d.x = W_WORLD + SKY_PAD + 240; else if (d.x > W_WORLD + SKY_PAD + 260) d.x = -SKY_PAD - 240; }
     c.save(); c.translate(sx, sy); c.scale(scale, scale);
     if (d.kind === 'cloud') cloud(c, 0, 0, d.w, d.z < 1 ? { alpha: 0.5, line: '#7fa4bd', lw: 1.6, shade: '#e6eef3' } : {});
     else if (d.kind === 'cap') drawCap(c, clock + d.ph, d.tilt);
