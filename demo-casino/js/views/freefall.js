@@ -16,10 +16,10 @@ const nearestBet = (c) => BETS.reduce((best, b, i) => (Math.abs(b - c) < Math.ab
 
 export function renderFreefall(app) {
   const acc = app.account;
-  const el = h(`<section class="ff-view" aria-label="Freifall">
+  const el = h(`<section class="ff-view" aria-label="Drop the Rich">
     <div class="ff-game">
       <div class="ff-stage">
-        <canvas aria-label="Freifall-Spielszene" role="img"></canvas>
+        <canvas aria-label="Drop the Rich – Spielszene" role="img"></canvas>
         <span class="ff-mode" id="f-label"></span>
         <div class="ff-menu" id="f-bonus-menu" hidden>
           <div class="ff-menu-head"><b>Bonus</b><button type="button" class="ff-x" data-close aria-label="Schließen">×</button></div>
@@ -91,7 +91,7 @@ export function renderFreefall(app) {
   </section>`);
 
   if (app.store.mode !== 'server') {
-    el.innerHTML = `<section class="card pad" style="max-width:640px"><h1>Freifall</h1><p class="muted" style="margin-top:8px">Freifall gibt es in der Online-Version von Lumora, weil der Server jeden Sprung entscheidet und bucht.</p><p style="margin-top:14px"><a class="btn primary" href="#plinko">Plinko spielen</a></p></section>`;
+    el.innerHTML = `<section class="card pad" style="max-width:640px"><h1>Drop the Rich</h1><p class="muted" style="margin-top:8px">Drop the Rich gibt es in der Online-Version von Lumora, weil der Server jeden Sprung entscheidet und bucht.</p><p style="margin-top:14px"><a class="btn primary" href="#plinko">Plinko spielen</a></p></section>`;
     return { el, destroy() {} };
   }
 

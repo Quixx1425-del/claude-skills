@@ -18,7 +18,7 @@ const ROUTES = {
   lobby: { title: 'Lobby', icon: 'lobby', render: renderLobby },
   plinko: { title: 'Plinko', icon: 'plinko' },
   mines: { title: 'Mines', icon: 'mines', render: renderMines },
-  freefall: { title: 'Freifall', icon: 'freefall', render: renderFreefall },
+  freefall: { title: 'Drop the Rich', short: 'Drop', icon: 'freefall', render: renderFreefall },
   leaderboard: { title: 'Rangliste', icon: 'trophy', render: renderLeaderboard },
   profile: { title: 'Profil', icon: 'profile', render: renderProfile },
   // on phones the settings are reached from the profile page (bottom bar has room for 6)

@@ -1211,7 +1211,7 @@ export function createFreefallScene(canvas) {
     if (['hole-in', 'space-fall', 'space', 'hole-out'].includes(S.phase)) drawHoleTrip();
     if (S.banner && S.phase === 'land') banner(S.banner.title, S.banner.sub, S.banner.t);
     if (S.phase === 'result' || S.phase === 'over') result();
-    if (S.phase === 'idle') banner('FREIFALL', 'Einsatz wählen und springen', 9, 0.72, 'mint');
+    if (S.phase === 'idle') banner('DROP THE RICH', 'Einsatz wählen und springen', 9, 0.72, 'mint');
   }
 
   function decor(d) {

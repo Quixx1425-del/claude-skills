@@ -12,7 +12,7 @@ export function roundInfo(r) {
     return { game: 'Mines', detail: `${r.mines} ${r.mines === 1 ? 'Mine' : 'Minen'} · ${r.picks} ${r.picks === 1 ? 'Feld' : 'Felder'}`, color: r.pay > 0 ? '#5ff7c4' : '#ff6b86' };
   }
   if (r.g === 'freefall') {
-    return { game: 'Freifall', detail: `${FF_MODES[r.mode] ? FF_MODES[r.mode].label : ''} · ${ffEndLabel(r)}`, color: r.pay > r.bet ? '#ffc857' : r.pay > 0 ? '#5ff7c4' : '#ff6b86' };
+    return { game: 'Drop the Rich', detail: `${FF_MODES[r.mode] ? FF_MODES[r.mode].label : ''} · ${ffEndLabel(r)}`, color: r.pay > r.bet ? '#ffc857' : r.pay > 0 ? '#5ff7c4' : '#ff6b86' };
   }
   const R = RISKS[r.risk];
   return { game: 'Plinko', detail: R ? `${R.label} · ${R.rows}` : String(r.risk || ''), color: heat(r.slot, R ? R.m100.length : 9) };
@@ -31,7 +31,7 @@ export const GAMES = [
       <circle cx="181" cy="132" r="11" fill="${G('pk-b')}"/><circle cx="181" cy="132" r="22" fill="#ff5c8a" opacity=".18"/></svg>`,
   },
   {
-    id: 'freefall', img: '/img/thumb_freefall.webp', name: 'Freifall', live: true, serverOnly: true, tag: 'Springen, fallen, Jackpot', bg: '#1f4f9e', glow: 'rgba(255,200,87,.55)',
+    id: 'freefall', img: '/img/thumb_freefall.webp', name: 'Drop the Rich', live: true, serverOnly: true, tag: 'Springen, fallen, Jackpot', bg: '#1f4f9e', glow: 'rgba(255,200,87,.55)',
     art: `<svg viewBox="0 0 400 300" aria-hidden="true"><defs><linearGradient id="ff-a" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2c62c4"/><stop offset="1" stop-color="#a9ddff"/></linearGradient></defs>
       <rect width="400" height="300" fill="url(#ff-a)"/>
       <g fill="#fff" opacity=".85"><circle cx="70" cy="200" r="22"/><circle cx="96" cy="190" r="28"/><circle cx="124" cy="202" r="20"/><rect x="52" y="200" width="88" height="22"/></g>
