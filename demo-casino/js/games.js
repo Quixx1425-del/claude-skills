@@ -20,7 +20,7 @@ export function roundInfo(r) {
 
 export const GAMES = [
   {
-    id: 'plinko', name: 'Plinko', live: true, tag: 'Physik · 3 Risikostufen',
+    id: 'plinko', img: '/img/thumb_plinko.webp', name: 'Plinko', live: true, tag: 'Physik · 3 Risikostufen',
     bg: '#1d1546', glow: 'rgba(255,92,138,.55)',
     art: `<svg viewBox="0 0 400 300" aria-hidden="true"><defs>
       <radialGradient id="pk-a" cx="50%" cy="20%" r="80%"><stop offset="0" stop-color="#3a2a86"/><stop offset="1" stop-color="#1d1546"/></radialGradient>
@@ -31,7 +31,7 @@ export const GAMES = [
       <circle cx="181" cy="132" r="11" fill="${G('pk-b')}"/><circle cx="181" cy="132" r="22" fill="#ff5c8a" opacity=".18"/></svg>`,
   },
   {
-    id: 'freefall', name: 'Freifall', live: true, serverOnly: true, tag: 'Springen, fallen, Jackpot', bg: '#1f4f9e', glow: 'rgba(255,200,87,.55)',
+    id: 'freefall', img: '/img/thumb_freefall.webp', name: 'Freifall', live: true, serverOnly: true, tag: 'Springen, fallen, Jackpot', bg: '#1f4f9e', glow: 'rgba(255,200,87,.55)',
     art: `<svg viewBox="0 0 400 300" aria-hidden="true"><defs><linearGradient id="ff-a" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2c62c4"/><stop offset="1" stop-color="#a9ddff"/></linearGradient></defs>
       <rect width="400" height="300" fill="url(#ff-a)"/>
       <g fill="#fff" opacity=".85"><circle cx="70" cy="200" r="22"/><circle cx="96" cy="190" r="28"/><circle cx="124" cy="202" r="20"/><rect x="52" y="200" width="88" height="22"/></g>
@@ -51,7 +51,7 @@ export const GAMES = [
       <text x="60" y="95" font-family="Unbounded,sans-serif" font-weight="700" font-size="44" fill="#fff">4.20×</text></svg>`,
   },
   {
-    id: 'mines', name: 'Mines', live: true, serverOnly: true, tag: 'Juwelen finden, Minen meiden', bg: '#14213b', glow: 'rgba(143,240,255,.5)',
+    id: 'mines', img: '/img/thumb_mines.webp', name: 'Mines', live: true, serverOnly: true, tag: 'Juwelen finden, Minen meiden', bg: '#14213b', glow: 'rgba(143,240,255,.5)',
     art: `<svg viewBox="0 0 400 300" aria-hidden="true"><rect width="400" height="300" fill="#14213b"/>
       ${Array.from({ length: 20 }, (_, k) => { const i = k % 5, j = Math.floor(k / 5); const x = 62 + i * 58, y = 38 + j * 58; const gem = [2, 6, 13, 17].includes(k), bomb = k === 9;
         return `<rect x="${x}" y="${y}" width="48" height="48" rx="10" fill="${gem ? '#163f4f' : bomb ? '#4a1830' : '#24345a'}"/>` +

@@ -38,7 +38,7 @@ export function renderLobby(app) {
     <div class="section-head"><h2>Spiele</h2><span class="muted">${GAMES.filter((g) => g.live && (!g.serverOnly || app.store.mode === 'server')).length} live · ${GAMES.filter((g) => !(g.live && (!g.serverOnly || app.store.mode === 'server'))).length} in Vorbereitung</span></div>
     <div class="games">${GAMES.map((g0) => ({ ...g0, live: g0.live && (!g0.serverOnly || app.store.mode === 'server') })).map((g) => `
       <${g.live ? `a href="#${g.id}"` : 'button type="button" data-soon="' + g.id + '"'} class="game ${g.live ? '' : 'soon'}" style="--art:${g.bg};--glow:${g.glow}" aria-label="${esc(g.name)}${g.live ? '' : ' – bald verfügbar'}">
-        <div class="art">${g.art}</div>
+        <div class="art">${g.img ? `<img src="${g.img}" alt="" loading="lazy" decoding="async">` : g.art}</div>
         <div class="meta"><div><h3>${esc(g.name)}</h3><p>${esc(g.tag)}</p></div>${g.live ? '<span class="pill live">Live</span>' : '<span class="pill soon">Bald</span>'}</div>
       </${g.live ? 'a' : 'button'}>`).join('')}
     </div>
