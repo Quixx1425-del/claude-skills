@@ -95,7 +95,27 @@ function cloudPath(c) {
   for (const [x, y, r] of BUMPS) { c.moveTo(x + r, y); c.arc(x, y, r, 0, Math.PI * 2); }
   c.moveTo(-50, 2); c.roundRect ? c.roundRect(-60, 0, 120, 24, 12) : c.rect(-60, 0, 120, 24);
 }
+const loadImg = (src) => (typeof Image !== 'undefined' ? Object.assign(new Image(), { src }) : null);
+const CLOUD_IMGS = [1, 2, 3, 4, 5].map((i) => loadImg(`/img/cloud${i}.png`));
+const STORM_IMGS = [1, 2, 3, 4, 5].map((i) => loadImg(`/img/storm${i}.png`));
+const ready = (im) => !!(im && im.complete && im.naturalWidth);
+// height of a cloud picture drawn `w` wide (falls back to the vector cloud's ratio)
+function spriteH(list, idx, w) {
+  const im = list[idx % list.length];
+  return ready(im) ? (w * im.naturalHeight) / im.naturalWidth : w * 0.5;
+}
+function drawSprite(c, im, w, squash = 0) {
+  const h = (w * im.naturalHeight) / im.naturalWidth;
+  c.save(); c.translate(0, squash * 6); c.scale(1 + squash * 0.1, 1 - squash * 0.16);
+  c.drawImage(im, -w / 2, -h / 2, w, h);
+  c.restore();
+}
 function cloud(c, x, y, w, o = {}) {
+  const im = CLOUD_IMGS[(o.idx || 0) % CLOUD_IMGS.length];
+  if (ready(im)) {
+    c.save(); c.globalAlpha *= o.alpha ?? 1; c.translate(x, y); drawSprite(c, im, w, o.squash || 0); c.restore();
+    return;
+  }
   const s = w / 132;
   const sq = o.squash || 0;
   c.save();
@@ -341,8 +361,24 @@ function drawSatellite(c, t, spin = 0) {
   c.beginPath(); c.arc(0, -43, 5, 0, 7); ink(c, Math.sin(t * 6) > 0 ? '#ff5050' : '#b82d2d', 2);
   c.restore();
 }
-const STORM_W = 135;   // a little smaller than the catch cloud, like in the reference
-function drawStorm(c, t, spent) {
+const STORM_W = 135;
+const CATCH_W = 175;  // the cloud that catches him
+// top edge of the catch cloud he stands on (a few px into the soft outline)
+const catchTop = (ev, i) => ev.y - spriteH(CLOUD_IMGS, i, CATCH_W) / 2 + 7;   // a little smaller than the catch cloud, like in the reference
+function drawStorm(c, t, spent, idx = 0) {
+  const im = STORM_IMGS[idx % STORM_IMGS.length];
+  if (ready(im)) {
+    const h = spriteH(STORM_IMGS, idx, STORM_W);
+    if (!spent) {
+      c.strokeStyle = 'rgba(70,90,120,.5)'; c.lineWidth = 2; c.lineCap = 'round';
+      for (let i = 0; i < 6; i++) { const x = -40 + i * 16, y = h * 0.4 + ((t * 150 + i * 23) % 34); c.beginPath(); c.moveTo(x, y); c.lineTo(x - 3, y + 9); c.stroke(); }
+    }
+    c.save(); if (spent) c.globalAlpha *= 0.7;
+    drawSprite(c, im, STORM_W);
+    c.restore();
+    if (!spent && Math.sin(t * 9) > -0.2) bolt(c, 4, h * 0.38, 0.75);
+    return;
+  }
   if (!spent) {
     c.strokeStyle = 'rgba(70,90,120,.5)'; c.lineWidth = 2; c.lineCap = 'round';
     for (let i = 0; i < 6; i++) { const x = -40 + i * 16, y = 26 + ((t * 150 + i * 23) % 34); c.beginPath(); c.moveTo(x, y); c.lineTo(x - 3, y + 9); c.stroke(); }
@@ -540,7 +576,7 @@ export function createFreefallScene(canvas) {
     const free = (x, y, d) => Math.abs(x - S.path(y)) > d && !evs.some((e) => Math.abs(e.y - y) < 110 && Math.abs(x - S.path(e.y)) < 170);
     // far layer: faint small clouds (or stars) moving slower than the camera
     for (let i = 0; i < Math.round(30 * DEPTH_K * 1.8); i++) {
-      S.decor.push({ z: 0.45, x: -SKY_PAD - 200 + r() * (W_WORLD + 2 * SKY_PAD + 400), y: -300 + r() * (G * 0.45 + 900), w: 60 + r() * 60, ph: r() * 6, vx: (r() - 0.5) * 10, kind: chaos ? 'star' : 'cloud' });
+      S.decor.push({ z: 0.45, x: -SKY_PAD - 200 + r() * (W_WORLD + 2 * SKY_PAD + 400), y: -300 + r() * (G * 0.45 + 900), w: 60 + r() * 60, ph: r() * 6, vx: (r() - 0.5) * 10, kind: chaos ? 'star' : 'cloud', idx: Math.floor(r() * 5) });
     }
     // play layer: big clouds and props in the same plane as the stuntman
     for (let i = 0; i < Math.round(260 * DEPTH_K * 2.1); i++) {
@@ -550,7 +586,7 @@ export function createFreefallScene(canvas) {
       const w = kind === 'cloud' ? 120 + r() * 80 : 0;
       if (!free(x, y, kind === 'cloud' ? 150 : 110)) continue;
       if (S.decor.some((d) => d.z === 1 && Math.abs(d.y - y) < 95 && Math.abs(d.x - x) < (w || 80) * 0.8 + 50)) continue;
-      S.decor.push({ z: 1, x, y, w, ph: r() * 6, vx: kind === 'bird' ? (r() < 0.5 ? -30 : 30) : 0, kind, tilt: (r() - 0.5) * 0.6 });
+      S.decor.push({ z: 1, x, y, w, ph: r() * 6, vx: kind === 'bird' ? (r() < 0.5 ? -30 : 30) : 0, kind, tilt: (r() - 0.5) * 0.6, idx: Math.floor(r() * 5) });
     }
     S.decor.sort((a, b) => a.z - b.z);
   }
@@ -730,7 +766,8 @@ export function createFreefallScene(canvas) {
     }
     bumps(dt, ev);
     if (ev) {
-      const reach = ev.type === 'cloud' ? S.y + FEET >= ev.y - 18 : S.y >= ev.y;
+      const reach = ev.type === 'cloud' ? S.y + FEET >= catchTop(ev, S.evI)
+        : ev.type === 'storm' ? S.y >= ev.y - spriteH(STORM_IMGS, S.evI, STORM_W) * 0.2 : S.y >= ev.y;
       if (reach) { hit(ev, S.evI); S.evI++; }
     } else if (S.y + FEET >= f.end.y) {
       S.y = f.end.y - FEET;
@@ -837,7 +874,7 @@ export function createFreefallScene(canvas) {
       setPhase('hole-in');
     } else if (ev.type === 'cloud') {
       S.used.delete(i);
-      S.cloudX = x; S.cloudY = y; S.mb = ev.c; S.bounces = 0;
+      S.cloudX = x; S.cloudY = y; S.cloudTop = catchTop(ev, i); S.mb = ev.c; S.bounces = 0;
       label('FESTGEHANGEN!', '#ffffff', 22);
       setPhase('cloudland');
     }
@@ -845,7 +882,7 @@ export function createFreefallScene(canvas) {
 
   // springy landing on the white cloud
   function cloudLand(dt) {
-    const top = S.cloudY - 18 - FEET;
+    const top = S.cloudTop - FEET;
     S.vy += GRAV * dt; S.y += S.vy * dt;
     S.vx += ((S.cloudX - S.x) * 8 - S.vx * 4) * dt; S.x += S.vx * dt;
     S.rot += (0 - S.rot) * Math.min(1, dt * 8);
@@ -854,7 +891,7 @@ export function createFreefallScene(canvas) {
       S.y = top;
       if (S.vy > 80 && S.bounces < 4) {
         S.squash = Math.min(1, S.vy / 380); S.vy = -S.vy * 0.5; S.bounces++;
-        burst(S.x, S.cloudY - 14, 8, 'puff', ['#ffffff', '#e6efff'], 110, 10);
+        burst(S.x, S.cloudTop + 4, 8, 'puff', ['#ffffff', '#e6efff'], 110, 10);
       } else { S.vy = 0; setPhase('stuck'); }
     }
   }
@@ -1027,9 +1064,9 @@ export function createFreefallScene(canvas) {
         else if (ev.type === 'cap') drawCap(c, clock + i);
         else if (ev.type === 'flip') { if (S.fall.mode === 'chaos') drawSatellite(c, clock + i); else drawCap(c, clock + i, 0.3); }
         else if (ev.type === 'satellite') drawSatellite(c, clock + i);
-        else if (ev.type === 'storm') drawStorm(c, clock + i, used && S.phase !== 'zap');
+        else if (ev.type === 'storm') drawStorm(c, clock + i, used && S.phase !== 'zap', i);
         else if (ev.type === 'hole') drawHole(c, clock);
-        else if (ev.type === 'cloud') cloud(c, 0, 8, 170, { squash: S.phase === 'cloudland' || S.phase === 'stuck' || S.phase === 'result' || S.phase === 'over' ? S.squash : 0 });
+        else if (ev.type === 'cloud') cloud(c, 0, 0, CATCH_W, { idx: i, squash: S.phase === 'cloudland' || S.phase === 'stuck' || S.phase === 'result' || S.phase === 'over' ? S.squash : 0 });
         c.restore();
       }
       for (const b of [S.bump, S.ride]) {
@@ -1085,7 +1122,7 @@ export function createFreefallScene(canvas) {
     if (sy < -260 * scale || sy > H + 260 * scale) return;
     if (d.vx) { d.x += d.vx * 0.016; if (d.x < -SKY_PAD - 260) d.x = W_WORLD + SKY_PAD + 240; else if (d.x > W_WORLD + SKY_PAD + 260) d.x = -SKY_PAD - 240; }
     c.save(); c.translate(sx, sy); c.scale(scale, scale);
-    if (d.kind === 'cloud') cloud(c, 0, 0, d.w, d.z < 1 ? { alpha: 0.5, line: '#8fb3c8', lw: 1.4, shade: '#e6eef3' } : {});
+    if (d.kind === 'cloud') cloud(c, 0, 0, d.w, d.z < 1 ? { alpha: 0.5, idx: d.idx, line: '#8fb3c8', lw: 1.4, shade: '#e6eef3' } : { idx: d.idx });
     else if (d.kind === 'cap') drawCap(c, clock + d.ph, d.tilt);
     else if (d.kind === 'bird') { c.scale(0.5, 0.5); drawBird(c, clock + d.ph, d.vx < 0); }
     else if (d.kind === 'sat') drawSatellite(c, clock + d.ph, d.tilt);
