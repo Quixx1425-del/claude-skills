@@ -64,7 +64,7 @@ function startLocal() {
 }
 
 // ---------------------------------------------------------------- auth
-const GUEST_NOTE = 'Über diesen geteilten Link kann dein Spielstand nicht im Claude-Konto gespeichert werden. Er wird stattdessen in diesem Browser gespeichert, geschützt mit deinem Passwort.';
+const GUEST_NOTE = 'Achtung: Über diesen geteilten Link kann dein Spielstand nicht dauerhaft gespeichert werden. Er liegt nur vorübergehend in diesem Browser und kann verloren gehen, zum Beispiel in der Claude-App, in einem anderen Browser oder nach einiger Zeit.';
 function renderAuth(kind, notice = '') {
   const cloud = kind === 'cloud';
   const login = kind === 'login';
