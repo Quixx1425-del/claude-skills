@@ -43,13 +43,13 @@ export const FF_ZONES = {
 
 // Probability of each encounter per slot.
 const SLOT_P = {
-  normal: [['coin', 0.022], ['cap', 0.10], ['flip', 0.10], ['storm', 0.08], ['cloud', 0.05], ['hole', 0.005]],
+  normal: [['coin', 0.012], ['cap', 0.08], ['flip', 0.10], ['storm', 0.08], ['cloud', 0.05], ['hole', 0.012]],
   chaos: [['coin', 0.05], ['satellite', 0.16], ['flip', 0.12], ['storm', 0.07], ['hole', 0.02]],
 };
 // Probability of each landing zone (the rest is grass). Tuned so that every
 // mode pays back 96 % of what it costs (see tests/freefall.test.mjs).
 export const ZONE_P = {
-  normal: [['dome', 0.00002], ['tramp', 0.0012], ['tower', 0.00417], ['truck', 0.0783]],
+  normal: [['dome', 0.00002], ['tramp', 0.001], ['tower', 0.00334], ['truck', 0.0533]],
   chaos: [['dome', 0.002], ['tramp', 0.025], ['tower', 0.15125], ['truck', 0.30]],
 };
 

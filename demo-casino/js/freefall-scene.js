@@ -236,8 +236,19 @@ function sparkle(c, x, y, r) {
   c.beginPath(); c.moveTo(0, -r); c.quadraticCurveTo(0, 0, r, 0); c.quadraticCurveTo(0, 0, 0, r); c.quadraticCurveTo(0, 0, -r, 0); c.quadraticCurveTo(0, 0, 0, -r); c.fill();
   c.restore();
 }
-// Baseball cap, side view, peak to the right, "GEIL" on the front.
+// Cap picture made by the player (img/cap.png); the vector cap is only a fallback.
+const CAP_IMG = typeof Image !== 'undefined' ? Object.assign(new Image(), { src: '/img/cap.png' }) : null;
 function drawCap(c, t, tilt = 0) {
+  if (CAP_IMG && CAP_IMG.complete && CAP_IMG.naturalWidth) {
+    c.save(); c.rotate(-0.1 + Math.sin(t * 1.7) * 0.06 + tilt);
+    const w = 82, h = (w * CAP_IMG.naturalHeight) / CAP_IMG.naturalWidth;
+    c.drawImage(CAP_IMG, -w / 2, -h / 2, w, h);
+    c.restore();
+    return;
+  }
+  drawCapVector(c, t, tilt);
+}
+function drawCapVector(c, t, tilt = 0) {
   c.save(); c.rotate(-0.12 + Math.sin(t * 1.7) * 0.06 + tilt);
   const crown = () => { c.beginPath(); c.moveTo(-34, 12); c.bezierCurveTo(-36, -26, 26, -30, 30, 10); c.closePath(); };
   // peak
@@ -575,26 +586,32 @@ export function createFreefallScene(canvas) {
       return;
     }
     if (ph === 'hole-in') {
-      const p = ease(S.t / 0.6);
+      // pulled into the hole while the hole grows over the whole screen
+      const p = ease(S.t / 0.8);
       S.x = lerp(S.hin.x, S.hx, p); S.y = lerp(S.hin.y, S.hy, p);
-      S.scale = 1 - 0.9 * p; S.rot += dt * 16;
-      if (S.t >= 0.6) { setPhase('space'); S.space = 0; }
+      S.scale = 1 - 0.8 * p; S.rot += dt * 14;
+      if (S.t >= 0.8) { setPhase('space-fall'); S.scale = 1; S.rot = 0; }
+      return;
+    }
+    if (ph === 'space-fall') {
+      // falling on through the dark: the sky turns black, the multiplier ticks above his head
+      const p = clamp(S.t / 2.0, 0, 1);
+      S.holeShown = 100 + Math.round((S.holeK - 100) * ease(p) * (0.85 + 0.15 * Math.abs(Math.sin(S.t * 9))));
+      if (S.t >= 2.0) { setPhase('space'); S.holeShown = S.holeK; }
       return;
     }
     if (ph === 'space') {
-      S.space = Math.min(1, S.space + dt * 3);
-      const p = clamp((S.t - 0.35) / 1.4, 0, 1);
-      const shown = 100 + Math.round((S.holeK - 100) * ease(p));
-      if (shown !== S.holeShown) S.holePop = 1;
-      S.holeShown = shown;
+      // floating in space next to the moon and a ufo, the win counts up
+      const p = clamp((S.t - 0.5) / 1.5, 0, 1);
+      const prev = S.mb;
       S.mb = Math.round(lerp(S.holeFrom, S.holeTo, ease(p)));
-      if (S.t >= 2.4) setPhase('hole-out');
+      if (S.mb !== prev) S.holePop = 1;
+      if (S.t >= 2.8) setPhase('hole-out');
       return;
     }
     if (ph === 'hole-out') {
-      S.space = Math.max(0, 1 - S.t / 0.3);
-      S.scale = lerp(0.1, 1, ease(S.t / 0.5)); S.rot += dt * 10; S.x = S.hx; S.y = S.hy + 10;
-      if (S.t >= 0.5) { S.scale = 1; S.vy = 160; S.vx = (Math.random() - 0.5) * 200; setPhase('fall'); }
+      S.x = S.hx; S.y = S.hy + 20; S.rot += dt * 6;
+      if (S.t >= 0.45) { S.rot = 0; S.vy = 160; S.vx = (Math.random() - 0.5) * 200; S.mb = S.holeTo; setPhase('fall'); }
       return;
     }
     if (ph === 'cloudland') return cloudLand(dt);
@@ -655,7 +672,7 @@ export function createFreefallScene(canvas) {
       S.vy = -300; S.vx += sd * 170; S.vr += sd * 9;
       S.fx.push({ kind: 'cap', x, y, vx: -sd * 220, vy: -200, rot: 0, vr: -sd * 7, t: 0 });
       burst(x, y, 10, 'spark', ['#ffffff', '#9fb8ff'], 220);
-      label('GEIL! +0,2×', '#ffffff'); S.mb = ev.c; S.pulse = 1; sfx.pin(0.6);
+      label('MEGA! +0,2×', '#ffffff'); S.mb = ev.c; S.pulse = 1; sfx.pin(0.6);
     } else if (ev.type === 'satellite') {
       S.vy = -340; S.vx += sd * 230; S.vr += sd * 11;
       S.fx.push({ kind: 'sat', x, y, vx: -sd * 260, vy: -160, rot: 0, vr: -sd * 6, t: 0 });
@@ -794,7 +811,7 @@ export function createFreefallScene(canvas) {
     const ph = S.phase;
     let ty = S.y - viewH * 0.4 + clamp(S.vy, -200, 400) * 0.12;
     if (ph === 'intro' || ph === 'door' || ph === 'idle' || (S.fall && S.fall.accident)) ty = FF.PLANE_Y - viewH * 0.45;
-    if (ph === 'hole-in' || ph === 'space' || ph === 'hole-out') ty = S.hy - viewH * 0.45;
+    if (['hole-in', 'space-fall', 'space', 'hole-out'].includes(ph)) ty = S.hy - viewH * 0.45;
     ty = clamp(ty, -260, G + 130 - viewH);
     cam.y = lerp(cam.y, ty, Math.min(1, dt * S.speed * 6));
     if (viewW >= W_WORLD) cam.x = (W_WORLD - viewW) / 2;
@@ -869,7 +886,7 @@ export function createFreefallScene(canvas) {
     const planeOn = S.planeX > cam.x - 420 && S.planeX < cam.x + viewW + 420 && FF.PLANE_Y > y0;
     if (planeOn) { c.save(); c.translate(S.planeX, S.planeY); drawPlane(c, clock); c.restore(); }
     if (S.phase === 'fall' && S.vy > 250) speedLines();
-    if (S.showGuy && S.phase !== 'space') {
+    if (S.showGuy && S.phase !== 'space' && S.phase !== 'space-fall') {
       c.save(); c.translate(S.x, S.y); c.rotate(S.rot); c.scale(S.scale, S.scale);
       drawGuy(c, S.pose, clock, S.phase === 'fall' && S.vy > 0);
       c.restore();
@@ -885,7 +902,7 @@ export function createFreefallScene(canvas) {
     // overlays in screen space
     c.setTransform(dpr, 0, 0, dpr, 0, 0);
     if (S.flash > 0) { c.fillStyle = `rgba(255,250,210,${S.flash * 0.6})`; c.fillRect(0, 0, W, H); }
-    if (S.space > 0) drawSpace();
+    if (['hole-in', 'space-fall', 'space', 'hole-out'].includes(S.phase)) drawHoleTrip();
     if (S.banner && S.phase === 'land') banner(S.banner.title, S.banner.sub, S.banner.t);
     if (S.phase === 'result' || S.phase === 'over') result();
     if (S.phase === 'idle') banner('FREIFALL', 'Einsatz wählen und springen', 9, 0.72, 'mint');
@@ -927,7 +944,7 @@ export function createFreefallScene(canvas) {
   const ts = () => clamp(1 / scale, 1, 1.7); // keep text readable on small screens
   function counter() {
     if (!S.fall || !S.showGuy || S.fall.accident) return;
-    if (['intro', 'space', 'acc-engine', 'acc-bird', 'hole-in'].includes(S.phase)) return;
+    if (['intro', 'space', 'space-fall', 'acc-engine', 'acc-bird', 'hole-in'].includes(S.phase)) return;
     const txt = fmtMoney(ffPay(S.bet, S.mb));
     const k = ts() * (1 + S.pulse * 0.25);
     c.save(); c.translate(S.x, S.y + FEET + 18 * ts()); c.scale(k, k);
@@ -963,29 +980,68 @@ export function createFreefallScene(canvas) {
     if (f.accident) banner('UNFALL!', f.accident === 'engine' ? 'Ins Triebwerk gesaugt' : 'Vom Vogel geschnappt', t, null, 'red');
     else banner(f.end.type === 'cloud' ? 'AUF DER WOLKE!' : 'ENDGEWINN', fmtMoney(pay), t);
   }
-  function drawSpace() {
-    c.save(); c.globalAlpha = S.space;
-    const g = c.createRadialGradient(W / 2, H * 0.45, 10, W / 2, H / 2, Math.max(W, H) * 0.75);
-    g.addColorStop(0, '#3a1a7a'); g.addColorStop(0.5, '#150a35'); g.addColorStop(1, '#04020c');
-    c.fillStyle = g; c.fillRect(0, 0, W, H);
-    for (let i = 0; i < 120; i++) {
+  function stars(alpha) {
+    for (let i = 0; i < 90; i++) {
       const x = ((i * 977) % 1000) / 1000 * W, y = ((i * 613) % 1000) / 1000 * H, tw = 0.5 + 0.5 * Math.sin(clock * 3 + i);
-      c.fillStyle = `rgba(255,255,255,${0.25 + tw * 0.6})`; c.fillRect(x, y, 1.6 + (i % 3) * 0.6, 1.6 + (i % 3) * 0.6);
+      const r = (i % 5 === 0 ? 7 : 2) * Math.min(1.4, scale);
+      c.save(); c.globalAlpha = alpha * (0.4 + tw * 0.6); c.fillStyle = i % 5 === 0 ? '#fff3a8' : '#ffffff';
+      if (i % 5 === 0) sparkle(c, x, y, r); else c.fillRect(x, y, r, r);
+      c.restore();
     }
-    const k = Math.min(1.5, Math.min(W, H) / 420);
-    c.translate(W / 2, H * 0.42); c.scale(k, k);
-    c.save(); c.scale(2.1, 2.1); drawHole(c, clock * 1.4, 40); c.restore();
-    c.save(); c.translate(Math.cos(clock * 1.1) * 30, Math.sin(clock * 1.4) * 14); c.rotate(clock * 2.2); c.scale(1.4, 1.4); drawGuy(c, 'flail', clock); c.restore();
-    c.save(); c.translate(Math.sin(clock * 1.2) * 150, -130 + Math.cos(clock * 2) * 10); drawUfo(c, clock); c.restore();
+  }
+  function moon(x, y, r) {
+    c.save(); c.translate(x, y);
+    c.beginPath(); c.arc(0, 0, r, 0, 7); ink(c, '#f0dfa0', 3);
+    cel(c, () => { c.beginPath(); c.arc(0, 0, r, 0, 7); }, () => c.arc(r * 0.45, r * 0.4, r * 0.95, 0, 7), '#d9c27a');
+    for (const [cx, cy, cr] of [[-0.35, -0.3, 0.22], [0.25, -0.45, 0.14], [0.1, 0.15, 0.26], [-0.45, 0.35, 0.15], [0.5, 0.05, 0.12]]) {
+      c.beginPath(); c.arc(cx * r, cy * r, cr * r, 0, 7); ink(c, '#cdb46b', 2);
+    }
     c.restore();
-    c.save(); c.globalAlpha = S.space;
-    const fs = clamp(W / 15, 24, 52);
-    gameText(c, 'SCHWARZES LOCH', W / 2, H * 0.12, fs * 0.55, '#d9c8ff');
-    const pop = 1 + (S.holePop || 0) * 0.08;
-    c.save(); c.translate(W / 2, H * 0.76); c.scale(pop, pop);
-    gameText(c, '×' + (S.holeShown / 100).toFixed(2).replace('.', ','), 0, 0, fs * 1.3, 'gold');
-    c.restore();
-    gameText(c, 'Gewinn: ' + fmtMoney(ffPay(S.bet, S.mb)), W / 2, H * 0.88, fs * 0.5, '#ffffff');
+  }
+  // The black hole trip, drawn over the world in screen space.
+  function drawHoleTrip() {
+    const ph = S.phase;
+    const k = Math.min(1.6, Math.min(W, H) / 380);
+    const money = fmtMoney(ffPay(S.bet, S.mb));
+    const mult = '×' + (S.holeShown / 100).toFixed(2).replace('.', ',');
+    c.save();
+    if (ph === 'hole-in') {
+      const p = clamp(S.t / 0.8, 0, 1), e = p * p;
+      const hx = (S.hx - cam.x) * scale, hy = (S.hy - cam.y) * scale;
+      const cx = lerp(hx, W / 2, ease(p)), cy = lerp(hy, H / 2, ease(p));
+      const R = lerp(40 * scale, Math.hypot(W, H) * 0.62, e);
+      c.beginPath(); c.arc(cx, cy, R * 1.28, 0, 7); c.fillStyle = '#ff7a1a'; c.fill();
+      c.beginPath(); c.arc(cx, cy, R * 1.14, 0, 7); c.fillStyle = '#ffb347'; c.fill();
+      c.beginPath(); c.arc(cx, cy, R, 0, 7); c.fillStyle = '#07060b'; c.fill();
+      c.lineWidth = 4; c.strokeStyle = OUT; c.stroke();
+      if (p > 0.45) gameText(c, money, cx, cy, 22 * k, '#ffffff');
+    } else if (ph === 'space-fall') {
+      const p = clamp(S.t / 2.0, 0, 1);
+      c.fillStyle = p < 0.5 ? mixColor('74aecd', '3f4c5f', p / 0.5) : mixColor('3f4c5f', '05060b', (p - 0.5) / 0.5);
+      c.fillRect(0, 0, W, H);
+      stars(clamp((p - 0.35) / 0.4, 0, 1));
+      if (p < 0.15) { c.globalAlpha = 1 - p / 0.15; c.fillStyle = '#07060b'; c.fillRect(0, 0, W, H); c.globalAlpha = 1; }
+      // he keeps falling: wind lines rush up past him
+      c.strokeStyle = 'rgba(255,255,255,.35)'; c.lineWidth = 2;
+      for (let i = 0; i < 10; i++) { const x = W / 2 + (((i * 97) % 200) - 100) * k, y = H - ((i * 71 + S.t * 700) % (H + 80)); c.beginPath(); c.moveTo(x, y); c.lineTo(x, y + 30); c.stroke(); }
+      c.save(); c.translate(W / 2 + Math.sin(S.t * 3) * 10 * k, H * 0.48); c.scale(k * 1.3, k * 1.3); c.rotate(Math.sin(S.t * 2) * 0.2);
+      drawGuy(c, 'fall', clock, true); c.restore();
+      gameText(c, mult, W / 2, H * 0.48 - 62 * k, 20 * k, 'gold');
+      gameText(c, money, W / 2, H * 0.48 + 62 * k, 20 * k, '#ffffff');
+    } else if (ph === 'space') {
+      c.fillStyle = '#05060b'; c.fillRect(0, 0, W, H);
+      stars(1);
+      moon(W * 0.2, H * 0.72, 70 * k);
+      c.save(); c.translate(W * 0.68 + Math.sin(clock * 1.1) * 40 * k, H * 0.2 + Math.cos(clock * 1.7) * 8 * k); c.scale(k * 1.2, k * 1.2); drawUfo(c, clock); c.restore();
+      c.save(); c.translate(W / 2, H * 0.52 + Math.sin(clock * 1.5) * 6 * k); c.rotate(Math.sin(clock * 0.9) * 0.35); c.scale(k * 1.3, k * 1.3);
+      drawGuy(c, 'flail', clock); c.restore();
+      const pop = 1 + (S.holePop || 0) * 0.06;
+      gameText(c, 'SCHWARZES LOCH', W / 2, H * 0.13, 17 * k, '#ffb347');
+      gameText(c, 'Multiplikator ' + mult, W / 2, H * 0.22, 24 * k, 'gold');
+      c.save(); c.translate(W / 2, H * 0.84); c.scale(pop, pop); gameText(c, 'Gewinn: ' + money, 0, 0, 22 * k, '#ffffff'); c.restore();
+    } else if (ph === 'hole-out') {
+      c.fillStyle = `rgba(255,255,255,${clamp(1 - S.t / 0.45, 0, 1)})`; c.fillRect(0, 0, W, H);
+    }
     c.restore();
   }
 

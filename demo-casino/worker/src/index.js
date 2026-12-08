@@ -365,7 +365,9 @@ function serveStatic(req, url) {
   // Always revalidate, so players get updates right away.
   const headers = { 'content-type': f.type, etag: f.etag, 'cache-control': 'no-cache', ...SECURITY };
   if (req.headers.get('if-none-match') === f.etag) return new Response(null, { status: 304, headers });
-  return new Response(req.method === 'HEAD' ? null : f.body, { headers });
+  // Images are stored as base64; decode once and keep the bytes.
+  if (f.b64 && !f.bytes) f.bytes = Uint8Array.from(atob(f.body), (ch) => ch.charCodeAt(0));
+  return new Response(req.method === 'HEAD' ? null : (f.bytes || f.body), { headers });
 }
 
 // ---------------------------------------------------------------- router

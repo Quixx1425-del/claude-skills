@@ -70,7 +70,7 @@ export function renderFreefall(app) {
       <h3>Im Fall</h3>
       <div class="ptable"><table>
         <tr><th>Goldmünze</th><td>+2× Einsatz</td></tr>
-        <tr><th>GEIL-Cap</th><td>+0,2× Einsatz</td></tr>
+        <tr><th>Cap</th><td>+0,2× Einsatz</td></tr>
         <tr><th>Salto</th><td>+0,1× Einsatz</td></tr>
         <tr><th>Gewitterwolke</th><td>Zähler wird halbiert</td></tr>
         <tr><th>Schwarzes Loch</th><td>Zähler × 1,00 bis 11,00</td></tr>
