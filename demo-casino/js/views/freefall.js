@@ -29,7 +29,7 @@ export function renderFreefall(app) {
           <div class="err-text" id="f-bet-err" aria-live="polite"></div>
         </div>
         <div class="ff-opt">
-          <div><b>Ante-Wette</b><small>Kostet 5× Einsatz. Unfall-Chance sinkt auf 0 %.</small></div>
+          <div><b>Ante-Wette</b><small>Kostet 2× Einsatz. Unfall-Chance sinkt auf 0 %.</small></div>
           <label class="switch"><input type="checkbox" id="f-ante" aria-label="Ante-Wette"><span></span></label>
         </div>
         <button type="button" class="btn primary big send" id="f-jump">Springen</button>
@@ -58,7 +58,7 @@ export function renderFreefall(app) {
       </div>
     </div>
     <div class="info"><details><summary>Spielregeln &amp; Auszahlungen</summary><div class="body">
-      <p>Wähle deinen Einsatz und drück auf <b>Springen</b>. Der Stuntman steht in der Flugzeugtür. Mit <b>80 % Wahrscheinlichkeit passiert ein Unfall</b> (er wird ins Triebwerk gesaugt oder von einem Vogel geschnappt), dann ist der Einsatz verloren. Sonst springt er, und ein <b>Zähler unter ihm steigt</b>, solange er fällt (+0,03× Einsatz pro 100 m).</p>
+      <p>Wähle deinen Einsatz und drück auf <b>Springen</b>. Der Stuntman steht in der Flugzeugtür. Mit <b>50 % Wahrscheinlichkeit passiert ein Unfall</b> (er wird ins Triebwerk gesaugt oder von einem Vogel geschnappt), dann ist der Einsatz verloren. Sonst springt er, und ein <b>Zähler unter ihm steigt</b>, solange er fällt (+0,02× Einsatz pro 100 m).</p>
       <h3>Im Fall</h3>
       <div class="ptable"><table>
         <tr><th>Goldmünze</th><td>+2× Einsatz</td></tr>
@@ -77,7 +77,7 @@ export function renderFreefall(app) {
         <tr><th>Goldene Kuppel</th><td>5.000× Einsatz (Jackpot)</td></tr>
       </table></div>
       <h3>Bonus-Optionen</h3>
-      <p><b>Ante-Wette:</b> Jeder Sprung kostet 5× Einsatz, dafür gibt es keinen Unfall mehr. <b>Chaos-Modus:</b> Ein Sprung für 100× Einsatz. Statt Wolken gibt es Satelliten (+0,2×), er landet also immer, und Schwarze Löcher, Münzen und die großen Landezonen kommen viel öfter vor. Der Zähler rechnet immer mit deinem Grundeinsatz.</p>
+      <p><b>Ante-Wette:</b> Jeder Sprung kostet 2× Einsatz, dafür gibt es keinen Unfall mehr. <b>Chaos-Modus:</b> Ein Sprung für 100× Einsatz. Statt Wolken gibt es Satelliten (+0,2×), er landet also immer, und Schwarze Löcher, Münzen und die großen Landezonen kommen viel öfter vor. Der Zähler rechnet immer mit deinem Grundeinsatz.</p>
       <p>Auszahlungsquote in allen Modi 96 %, Höchstgewinn 5.000× Einsatz. Jeder Sprung wird vom Server mit einem kryptografischen Zufallsgenerator entschieden und sofort gebucht. Die Animation zeigt nur das Ergebnis.</p>
     </div></details></div>
   </section>`);
@@ -116,9 +116,9 @@ export function renderFreefall(app) {
     betIn.classList.toggle('err', !!e);
     $('#f-bet-hint', el).textContent = `Guthaben ${fmtMoney(acc.shownBalance)}`;
     $('#f-cost', el).textContent = ok ? fmtMoney(b * FF_MODES[m].cost) : '—';
-    $('#f-risk', el).textContent = m === 'ante' ? '0 %' : '80 %';
+    $('#f-risk', el).textContent = m === 'ante' ? '0 %' : '50 %';
     $('#f-chaos-cost', el).textContent = ok ? fmtMoney(b * FF_MODES.chaos.cost) : '100×';
-    $('#f-label', el).textContent = m === 'ante' ? 'Ante-Wette aktiv · kein Unfall' : 'Normal · 80 % Unfall-Chance';
+    $('#f-label', el).textContent = m === 'ante' ? 'Ante-Wette aktiv · kein Unfall' : 'Normal · 50 % Unfall-Chance';
     jumpBtn.innerHTML = auto ? 'Autoplay stoppen' : `Springen <small class="ff-cost">${ok ? fmtMoney(b * FF_MODES[m].cost) : ''}</small>`;
     jumpBtn.disabled = busy && !auto;
     jumpBtn.classList.toggle('stop', !!auto);

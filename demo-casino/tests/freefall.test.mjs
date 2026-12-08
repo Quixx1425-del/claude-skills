@@ -9,10 +9,10 @@ test('same seed gives the same fall', () => {
   for (const m of Object.keys(FF_MODES)) assert.deepEqual(generateFall(987654, m), generateFall(987654, m));
 });
 
-test('base mode: about 80 % accidents, ante and chaos: none', () => {
+test('base mode: about 50 % accidents, ante and chaos: none', () => {
   let acc = 0;
   for (const s of seeds(20000)) if (generateFall(s, 'base').accident) acc++;
-  assert.ok(Math.abs(acc / 20000 - 0.8) < 0.015, `accident rate ${acc / 20000}`);
+  assert.ok(Math.abs(acc / 20000 - 0.5) < 0.015, `accident rate ${acc / 20000}`);
   for (const s of seeds(3000)) {
     assert.equal(generateFall(s, 'ante').accident, null);
     const f = generateFall(s, 'chaos');

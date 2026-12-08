@@ -7,8 +7,8 @@
 // Amounts are in "mb": ten-thousandths of the base bet (10000 mb = 1× bet).
 
 export const FF_MODES = {
-  base: { id: 'base', label: 'Normal', cost: 1, accident: 0.8 },
-  ante: { id: 'ante', label: 'Ante', cost: 5, accident: 0 },
+  base: { id: 'base', label: 'Normal', cost: 1, accident: 0.5 },
+  ante: { id: 'ante', label: 'Ante', cost: 2, accident: 0 },
   chaos: { id: 'chaos', label: 'Chaos', cost: 100, accident: 0 },
 };
 
@@ -19,7 +19,7 @@ export const FF = {
   SLOT_START: 760,    // first possible encounter
   SLOT_GAP: 200,      // one encounter slot per 200 px of fall
   SLOT_END: 5600,
-  GAIN: 3,            // mb per px of fall: +0.03× bet per 100 px
+  GAIN: 2,            // mb per px of fall: +0.02× bet per 100 px
   CAP: 50_000_000,    // max win 5.000× base bet
 };
 
@@ -43,14 +43,14 @@ export const FF_ZONES = {
 
 // Probability of each encounter per slot.
 const SLOT_P = {
-  normal: [['coin', 0.035], ['balloon', 0.12], ['flip', 0.12], ['storm', 0.07], ['cloud', 0.034], ['hole', 0.008]],
+  normal: [['coin', 0.022], ['balloon', 0.10], ['flip', 0.10], ['storm', 0.08], ['cloud', 0.05], ['hole', 0.005]],
   chaos: [['coin', 0.05], ['satellite', 0.16], ['flip', 0.12], ['storm', 0.07], ['hole', 0.02]],
 };
 // Probability of each landing zone (the rest is grass). Tuned so that every
 // mode pays back 96 % of what it costs (see tests/freefall.test.mjs).
 export const ZONE_P = {
-  normal: [['dome', 0.00002], ['tramp', 0.002], ['tower', 0.00854], ['truck', 0.09718]],
-  chaos: [['dome', 0.002], ['tramp', 0.025], ['tower', 0.12452], ['truck', 0.30]],
+  normal: [['dome', 0.00002], ['tramp', 0.0012], ['tower', 0.00417], ['truck', 0.0783]],
+  chaos: [['dome', 0.002], ['tramp', 0.025], ['tower', 0.15125], ['truck', 0.30]],
 };
 
 // Small, fast, seedable PRNG (sfc32), the same on server and page.
