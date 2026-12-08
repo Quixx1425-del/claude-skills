@@ -241,7 +241,7 @@ const CAP_IMG = typeof Image !== 'undefined' ? Object.assign(new Image(), { src:
 function drawCap(c, t, tilt = 0) {
   if (CAP_IMG && CAP_IMG.complete && CAP_IMG.naturalWidth) {
     c.save(); c.rotate(-0.1 + Math.sin(t * 1.7) * 0.06 + tilt);
-    const w = 82, h = (w * CAP_IMG.naturalHeight) / CAP_IMG.naturalWidth;
+    const w = 56, h = (w * CAP_IMG.naturalHeight) / CAP_IMG.naturalWidth;
     c.drawImage(CAP_IMG, -w / 2, -h / 2, w, h);
     c.restore();
     return;
