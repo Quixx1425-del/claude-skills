@@ -7,6 +7,7 @@ import { renderLobby, decorBoard } from './views/lobby.js';
 import { createPlinkoView } from './views/plinko.js';
 import { renderMines } from './views/mines.js';
 import { renderFreefall } from './views/freefall.js';
+import { renderLeaderboard } from './views/leaderboard.js';
 import { renderProfile } from './views/profile.js';
 import { renderSettings } from './views/settings.js';
 
@@ -17,8 +18,10 @@ const ROUTES = {
   plinko: { title: 'Plinko', icon: 'plinko' },
   mines: { title: 'Mines', icon: 'mines', render: renderMines },
   freefall: { title: 'Freifall', icon: 'freefall', render: renderFreefall },
+  leaderboard: { title: 'Rangliste', icon: 'trophy', render: renderLeaderboard },
   profile: { title: 'Profil', icon: 'profile', render: renderProfile },
-  settings: { title: 'Einstellungen', short: 'Optionen', icon: 'settings', render: renderSettings },
+  // on phones the settings are reached from the profile page (bottom bar has room for 6)
+  settings: { title: 'Einstellungen', short: 'Optionen', icon: 'settings', render: renderSettings, noTab: true },
 };
 
 const app = {
@@ -190,7 +193,7 @@ function start(state, isNew = false) {
       </header>
       <main class="page" id="page"></main>
     </div>
-    <nav class="tabbar" aria-label="Navigation">${Object.entries(ROUTES).map(([id, r]) => `<a href="#${id}" data-route="${id}">${ICON[r.icon]}<span>${r.short || r.title}</span></a>`).join('')}</nav>
+    <nav class="tabbar" aria-label="Navigation">${Object.entries(ROUTES).filter(([, r]) => !r.noTab).map(([id, r]) => `<a href="#${id}" data-route="${id}">${ICON[r.icon]}<span>${r.short || r.title}</span></a>`).join('')}</nav>
   </div>`);
   root.append(shell);
   app.page = $('#page', shell);

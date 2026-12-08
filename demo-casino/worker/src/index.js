@@ -352,9 +352,21 @@ async function rename(env, req, me) {
   return json({ api: true, ok: true, user: publicUser(r.user) });
 }
 
-async function leaderboard(env) {
-  const { results } = await env.DB.prepare('SELECT name, balance FROM users ORDER BY balance DESC LIMIT 10').all();
-  return json({ api: true, ok: true, top: results });
+// Ranking of all accounts by balance (top 100) plus the caller's own place.
+const LEADERBOARD_SIZE = 100;
+async function leaderboard(env, req) {
+  const me = await sessionUser(env, req);
+  const [top, count, ahead] = await env.DB.batch([
+    env.DB.prepare('SELECT name, balance FROM users ORDER BY balance DESC, created ASC LIMIT ?').bind(LEADERBOARD_SIZE),
+    env.DB.prepare('SELECT COUNT(*) AS n FROM users'),
+    env.DB.prepare('SELECT COUNT(*) AS n FROM users WHERE balance > ?').bind(me ? me.balance : -1),
+  ]);
+  return json({
+    api: true, ok: true, now: Date.now(), total: count.results[0].n,
+    // equal balance, equal place
+    top: top.results.map((r, i, a) => ({ rank: a.findIndex((x) => x.balance === r.balance) + 1, name: r.name, balance: r.balance })),
+    me: me ? { rank: ahead.results[0].n + 1, name: me.name, balance: me.balance } : null,
+  });
 }
 
 // ---------------------------------------------------------------- static files
@@ -386,7 +398,7 @@ export default {
       if (route === 'POST /api/register') return await register(env, req);
       if (route === 'POST /api/login') return await login(env, req);
       if (route === 'POST /api/logout') return json({ api: true, ok: true }, 200, { 'set-cookie': clearCookie });
-      if (route === 'GET /api/leaderboard') return await leaderboard(env);
+      if (route === 'GET /api/leaderboard') return await leaderboard(env, req);
       const me = await sessionUser(env, req);
       // Not being logged in is a normal state for /api/me, not an error.
       if (!me) return fail(route === 'GET /api/me' ? 200 : 401, 'auth', 'Nicht angemeldet');
