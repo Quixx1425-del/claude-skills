@@ -27,3 +27,15 @@
 ## Neues Spiel
 Karte in `js/games.js` auf live setzen, View in `js/views/` anlegen, Route in `js/app.js`.
 Ergebnis und Buchung gehören auf den Server (neuer Endpoint in `worker/src/index.js`), nie nur in den Browser.
+
+## Plan (vom Nutzer festgelegt)
+Wenn der Nutzer „starte den plan“ schreibt, genau in dieser Reihenfolge:
+1. **Blackjack** bauen, live stellen, testen (stumm). Dann **fragen, ob es so passt**, und erst nach seinem OK weiter.
+2. **Wheel** (Glücksrad) bauen, live stellen, testen. Dann wieder **fragen, ob es so passt**.
+3. **Crash** bauen, live stellen, testen. Dann **fragen, ob es so passt**.
+
+Für jedes Spiel: Ergebnis und Buchung auf dem Server (neuer Endpoint in `worker/src/index.js`, eigene Engine in `js/`),
+Karte in `js/games.js` auf live setzen (Live-Spiele stehen in der Lobby automatisch vorne), View in `js/views/`,
+Route in `js/app.js`, Verlaufsanzeige in `roundInfo` (`js/games.js`) und `GAME_NAME` (`js/views/player.js`).
+Auszahlungsquote per Simulation auf 96–99 % prüfen, Tests in `tests/`. Immer **ohne Ton** testen.
+Das Spiel „Drop the Rich“ (Route `freefall`) darf nicht „Drop the Boss“ heißen und keine Original-Grafiken nutzen.
