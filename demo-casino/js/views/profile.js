@@ -1,4 +1,5 @@
-import { RISKS, fmtMult } from '../plinko-engine.js';
+import { fmtMult } from '../plinko-engine.js';
+import { roundInfo } from '../games.js';
 import { HISTORY_CAP, BONUS_AMOUNT } from '../account.js';
 import { h, $, $$, esc, fmtMoney, fmtSigned, fmtNum, fmtTime, fmtDate, heat, initials } from '../ui.js';
 
@@ -85,11 +86,11 @@ export function renderProfile(app) {
     page = Math.min(page, pages - 1);
     const slice = rows.slice(page * PER_PAGE, page * PER_PAGE + PER_PAGE);
     $('[data-table]', el).innerHTML = slice.length ? `<table class="htable"><thead><tr>
-        <th>Zeit</th><th class="hide-s">Spiel</th><th class="hide-s">Risiko</th><th class="r">Einsatz</th><th class="r">Multi.</th><th class="r hide-s">Auszahlung</th><th class="r">Ergebnis</th></tr></thead><tbody>
-      ${slice.map((r) => { const n = r.pay - r.bet; const R = RISKS[r.risk]; return `<tr>
-        <td>${esc(fmtTime(r.t))}</td><td class="hide-s">Plinko</td><td class="hide-s">${esc(R ? `${R.label} · ${R.rows}` : r.risk)}</td>
+        <th>Zeit</th><th class="hide-s">Spiel</th><th class="hide-s">Details</th><th class="r">Einsatz</th><th class="r">Multi.</th><th class="r hide-s">Auszahlung</th><th class="r">Ergebnis</th></tr></thead><tbody>
+      ${slice.map((r) => { const n = r.pay - r.bet; const I = roundInfo(r); return `<tr>
+        <td>${esc(fmtTime(r.t))}</td><td class="hide-s">${I.game}</td><td class="hide-s">${esc(I.detail)}</td>
         <td class="r money">${fmtMoney(r.bet)}</td>
-        <td class="r"><span class="chip-m" style="background:${heat(r.slot, R ? R.m100.length : 9)}">${esc(fmtMult(r.m))}</span></td>
+        <td class="r"><span class="chip-m" style="background:${I.color}">${esc(fmtMult(r.m))}</span></td>
         <td class="r money hide-s">${fmtMoney(r.pay)}</td>
         <td class="r money ${n > 0 ? 'pos' : n < 0 ? 'neg' : ''}">${fmtSigned(n)}</td></tr>`; }).join('')}</tbody></table>`
       : `<div class="empty">${filter === 'all' ? 'Noch keine Runden gespielt.' : 'Keine passenden Runden.'}</div>`;

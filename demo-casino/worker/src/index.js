@@ -4,6 +4,7 @@
 // its own clock. Static files (the web app) are served from ./public.
 import { STATIC } from './static.gen.js';
 import { RISKS, buildBoard, simulateDrop, payoutFor } from '../../js/plinko-engine.js';
+import { MINES_TILES, MINES_MIN, MINES_MAX, minesM100, safeTiles } from '../../js/mines-engine.js';
 import {
   START_BALANCE, BONUS_AMOUNT, BONUS_INTERVAL, HISTORY_CAP, MIN_BET, MAX_BET, NAME_RE, newAccountState,
 } from '../../js/account.js';
@@ -12,7 +13,7 @@ const COOKIE = 'lum_s';
 const SESSION_DAYS = 30;
 const PBKDF2_ITER = 10000;
 const MAX_BATCH = 10;
-const SETTINGS_KEYS = { sound: 'boolean', reduceMotion: 'boolean', risk: 'string', bet: 'number' };
+const SETTINGS_KEYS = { sound: 'boolean', reduceMotion: 'boolean', risk: 'string', bet: 'number', mines: 'number' };
 
 const enc = new TextEncoder();
 const b64 = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf)));
@@ -68,18 +69,25 @@ function publicUser(u) {
   return {
     name: u.name, created: u.created, balance: u.balance, lastBonus: u.last_bonus, ver: u.ver,
     stats: JSON.parse(u.stats), history: JSON.parse(u.history), settings: JSON.parse(u.settings), now: Date.now(),
+    mines: publicMines(u.game ? JSON.parse(u.game) : null),
   };
+}
+// What the player may see of a running Mines round: never the mine positions.
+function publicMines(g) {
+  if (!g) return null;
+  const n = g.picks.length;
+  return { id: g.id, t: g.t, bet: g.bet, mines: g.mines, picks: g.picks, m: minesM100(g.mines, n), next: n < safeTiles(g.mines) ? minesM100(g.mines, n + 1) : null };
 }
 async function save(env, u, fields) {
   // Optimistic concurrency: only writes if nobody changed the row since we read it.
   const r = await env.DB.prepare(
-    'UPDATE users SET balance = ?, last_bonus = ?, stats = ?, history = ?, settings = ?, name = ?, name_key = ?, ver = ver + 1 WHERE id = ? AND ver = ?',
+    'UPDATE users SET balance = ?, last_bonus = ?, stats = ?, history = ?, settings = ?, name = ?, name_key = ?, game = ?, ver = ver + 1 WHERE id = ? AND ver = ?',
   ).bind(fields.balance, fields.lastBonus, JSON.stringify(fields.stats), JSON.stringify(fields.history), JSON.stringify(fields.settings),
-    fields.name, fields.name.toLowerCase(), u.id, u.ver).run();
+    fields.name, fields.name.toLowerCase(), fields.game ? JSON.stringify(fields.game) : null, u.id, u.ver).run();
   return r.meta.changes === 1;
 }
 function fieldsOf(u) {
-  return { balance: u.balance, lastBonus: u.last_bonus, stats: JSON.parse(u.stats), history: JSON.parse(u.history), settings: JSON.parse(u.settings), name: u.name };
+  return { balance: u.balance, lastBonus: u.last_bonus, stats: JSON.parse(u.stats), history: JSON.parse(u.history), settings: JSON.parse(u.settings), name: u.name, game: u.game ? JSON.parse(u.game) : null };
 }
 // Read-modify-write with retries when another request won the race.
 async function mutate(env, id, fn) {
@@ -91,7 +99,7 @@ async function mutate(env, id, fn) {
     const out = fn(f, u);
     if (out && out.error) return out;
     if (await save(env, u, f)) {
-      const fresh = { ...u, balance: f.balance, last_bonus: f.lastBonus, stats: JSON.stringify(f.stats), history: JSON.stringify(f.history), settings: JSON.stringify(f.settings), name: f.name, ver: u.ver + 1 };
+      const fresh = { ...u, balance: f.balance, last_bonus: f.lastBonus, stats: JSON.stringify(f.stats), history: JSON.stringify(f.history), settings: JSON.stringify(f.settings), name: f.name, game: f.game ? JSON.stringify(f.game) : null, ver: u.ver + 1 };
       return { user: fresh, out };
     }
   }
@@ -184,6 +192,86 @@ async function play(env, req, me) {
   return json({ api: true, ok: true, rounds, user: publicUser(r.user) });
 }
 
+// ---------------------------------------------------------------- mines
+function randomInt(n) {
+  // Unbiased integer in [0, n) from the crypto RNG.
+  const lim = Math.floor(0x100000000 / n) * n;
+  const a = new Uint32Array(1);
+  do crypto.getRandomValues(a); while (a[0] >= lim);
+  return a[0] % n;
+}
+function placeMines(count) {
+  const tiles = Array.from({ length: MINES_TILES }, (_, i) => i);
+  for (let i = tiles.length - 1; i > 0; i--) { const j = randomInt(i + 1); [tiles[i], tiles[j]] = [tiles[j], tiles[i]]; }
+  return tiles.slice(0, count).sort((a, b) => a - b);
+}
+// Ends the round in `f`: books payout, stats and history. Returns the result.
+function endMines(f, lostTile) {
+  const g = f.game;
+  const lost = lostTile !== undefined;
+  const m = lost ? 0 : minesM100(g.mines, g.picks.length);
+  const pay = lost ? 0 : payoutFor(g.bet, m);
+  f.balance += pay;
+  const st = f.stats;
+  st.rounds += 1; st.paid += pay;
+  if (pay > g.bet) st.wins += 1; else if (pay < g.bet) st.losses += 1;
+  st.bestWin = Math.max(st.bestWin, pay - g.bet);
+  st.bestMult = Math.max(st.bestMult, m);
+  const round = { id: g.id, t: Date.now(), g: 'mines', mines: g.mines, picks: g.picks.length, bet: g.bet, m, pay, bal: f.balance };
+  f.history.unshift(round);
+  if (f.history.length > HISTORY_CAP) f.history.length = HISTORY_CAP;
+  f.game = null;
+  return { round, lost, tile: lost ? lostTile : null, mineTiles: g.board, picks: g.picks };
+}
+
+async function minesStart(env, req, me) {
+  const { bet, mines } = await readJson(req);
+  if (!Number.isInteger(mines) || mines < MINES_MIN || mines > MINES_MAX) return fail(400, 'mines', 'Minen: 1 bis 24');
+  if (!Number.isInteger(bet) || bet < MIN_BET) return fail(400, 'min', 'Mindesteinsatz: 0,10 $');
+  if (bet > MAX_BET) return fail(400, 'max', 'Höchsteinsatz: 1.000.000 $');
+  const board = placeMines(mines);
+  const r = await mutate(env, me.id, (f) => {
+    if (f.game) return { error: fail(409, 'active', 'Es läuft bereits eine Runde.') };
+    if (bet > f.balance) return { error: fail(400, 'funds', 'Nicht genug Guthaben für diesen Einsatz.') };
+    f.balance -= bet;
+    f.stats.wagered += bet;
+    const t = Date.now();
+    f.game = { id: `m${t.toString(36)}${randomInt(1e9).toString(36)}`, t, bet, mines, board, picks: [] };
+    return true;
+  });
+  if (r.error) return r.error;
+  return json({ api: true, ok: true, user: publicUser(r.user) });
+}
+
+async function minesReveal(env, req, me) {
+  const { tile, id } = await readJson(req);
+  if (!Number.isInteger(tile) || tile < 0 || tile >= MINES_TILES) return fail(400, 'tile', 'Ungültiges Feld');
+  const r = await mutate(env, me.id, (f) => {
+    const g = f.game;
+    if (!g || (id && id !== g.id)) return { error: fail(409, 'nogame', 'Keine laufende Runde.') };
+    if (g.picks.includes(tile)) return { error: fail(409, 'picked', 'Dieses Feld ist schon aufgedeckt.') };
+    if (g.board.includes(tile)) return endMines(f, tile);
+    g.picks.push(tile);
+    // All safe tiles found: cash out automatically.
+    if (g.picks.length === safeTiles(g.mines)) return endMines(f);
+    return { safe: true };
+  });
+  if (r.error) return r.error;
+  return json({ api: true, ok: true, result: r.out.round ? r.out : null, user: publicUser(r.user) });
+}
+
+async function minesCashout(env, req, me) {
+  const { id } = await readJson(req);
+  const r = await mutate(env, me.id, (f) => {
+    const g = f.game;
+    if (!g || (id && id !== g.id)) return { error: fail(409, 'nogame', 'Keine laufende Runde.') };
+    if (!g.picks.length) return { error: fail(400, 'nopick', 'Decke zuerst mindestens ein Feld auf.') };
+    return endMines(f);
+  });
+  if (r.error) return r.error;
+  return json({ api: true, ok: true, result: r.out, user: publicUser(r.user) });
+}
+
 async function bonus(env, req, me) {
   const r = await mutate(env, me.id, (f) => {
     const now = Date.now();
@@ -205,6 +293,7 @@ async function settings(env, req, me) {
       if (typeof body[k] !== type) continue;
       if (k === 'risk' && !RISKS[body[k]]) continue;
       if (k === 'bet' && !(Number.isInteger(body[k]) && body[k] >= MIN_BET && body[k] <= MAX_BET)) continue;
+      if (k === 'mines' && !(Number.isInteger(body[k]) && body[k] >= MINES_MIN && body[k] <= MINES_MAX)) continue;
       f.settings[k] = body[k];
     }
     return true;
@@ -269,6 +358,9 @@ export default {
       if (route === 'GET /api/me') return json({ api: true, ok: true, user: publicUser(me) });
       if (route === 'POST /api/play') return await play(env, req, me);
       if (route === 'POST /api/bonus') return await bonus(env, req, me);
+      if (route === 'POST /api/mines/start') return await minesStart(env, req, me);
+      if (route === 'POST /api/mines/reveal') return await minesReveal(env, req, me);
+      if (route === 'POST /api/mines/cashout') return await minesCashout(env, req, me);
       if (route === 'POST /api/settings') return await settings(env, req, me);
       if (route === 'POST /api/rename') return await rename(env, req, me);
       return fail(404, 'notfound', 'Unbekannte Anfrage');

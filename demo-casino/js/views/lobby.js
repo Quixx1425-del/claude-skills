@@ -1,4 +1,4 @@
-import { GAMES } from '../games.js';
+import { GAMES, roundInfo } from '../games.js';
 import { RISKS, fmtMult, simulateDrop } from '../plinko-engine.js';
 import { BoardRenderer } from '../board.js';
 import { BONUS_AMOUNT } from '../account.js';
@@ -35,8 +35,8 @@ export function renderLobby(app) {
       <div class="stat"><div class="k">Netto-Ergebnis</div><div class="v money ${net > 0 ? 'pos' : net < 0 ? 'neg' : ''}">${fmtSigned(net)}</div></div>
       <div class="stat"><div class="k">Höchster Multiplikator</div><div class="v">${s.bestMult ? esc(fmtMult(s.bestMult)) : '—'}</div></div>
     </div>
-    <div class="section-head"><h2>Spiele</h2><span class="muted">${GAMES.filter((g) => g.live).length} live · ${GAMES.filter((g) => !g.live).length} in Vorbereitung</span></div>
-    <div class="games">${GAMES.map((g) => `
+    <div class="section-head"><h2>Spiele</h2><span class="muted">${GAMES.filter((g) => g.live && (!g.serverOnly || app.store.mode === 'server')).length} live · ${GAMES.filter((g) => !(g.live && (!g.serverOnly || app.store.mode === 'server'))).length} in Vorbereitung</span></div>
+    <div class="games">${GAMES.map((g0) => ({ ...g0, live: g0.live && (!g0.serverOnly || app.store.mode === 'server') })).map((g) => `
       <${g.live ? `a href="#${g.id}"` : 'button type="button" data-soon="' + g.id + '"'} class="game ${g.live ? '' : 'soon'}" style="--art:${g.bg};--glow:${g.glow}" aria-label="${esc(g.name)}${g.live ? '' : ' – bald verfügbar'}">
         <div class="art">${g.art}</div>
         <div class="meta"><div><h3>${esc(g.name)}</h3><p>${esc(g.tag)}</p></div>${g.live ? '<span class="pill live">Live</span>' : '<span class="pill soon">Bald</span>'}</div>
@@ -65,7 +65,7 @@ export function renderLobby(app) {
     const rows = acc.state.history.filter((r) => acc.isRevealed(r.id)).slice(0, 6);
     $('[data-recent]', el).innerHTML = rows.length
       ? `<div class="row head"><span>Spiel</span><span>Einsatz</span><span>Multiplikator</span><span>Ergebnis</span></div>` +
-        rows.map((r) => `<div class="row"><span>Plinko <span class="muted">· ${esc(RISKS[r.risk]?.label || '')} · ${esc(fmtTime(r.t))}</span></span><span class="money">${fmtMoney(r.bet)}</span><span><span class="chip-m" style="background:${heat(r.slot, RISKS[r.risk].m100.length)}">${esc(fmtMult(r.m))}</span></span><span class="money ${r.pay > r.bet ? 'pos' : r.pay < r.bet ? 'neg' : ''}">${fmtSigned(r.pay - r.bet)}</span></div>`).join('')
+        rows.map((r) => { const I = roundInfo(r); return `<div class="row"><span>${I.game} <span class="muted">· ${esc(I.detail)} · ${esc(fmtTime(r.t))}</span></span><span class="money">${fmtMoney(r.bet)}</span><span><span class="chip-m" style="background:${I.color}">${esc(fmtMult(r.m))}</span></span><span class="money ${r.pay > r.bet ? 'pos' : r.pay < r.bet ? 'neg' : ''}">${fmtSigned(r.pay - r.bet)}</span></div>`; }).join('')
       : `<div class="empty">Noch keine Runden. Starte mit <a href="#plinko">Plinko</a>.</div>`;
     tick();
   }

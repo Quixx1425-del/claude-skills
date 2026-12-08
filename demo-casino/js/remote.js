@@ -77,6 +77,7 @@ export class RemoteAccount {
   apply(u) {
     this.offset = u.now - Date.now(); // server clock decides the bonus
     this.ver = u.ver;
+    this.mines = u.mines || null; // running Mines round (without mine positions)
     this.state = {
       name: u.name, created: u.created, balance: u.balance, lastBonus: u.lastBonus,
       stats: u.stats, history: u.history, settings: { ...(this.state?.settings || {}), ...u.settings, ...(this._dirtySettings || {}) },
@@ -162,6 +163,14 @@ export class RemoteAccount {
     for (const r of out) this.emit('bet', r.round);
     this.emit('change');
     return out;
+  }
+
+  // Mines: action is 'start', 'reveal' or 'cashout'. Booked on the server.
+  async minesAction(action, body = {}) {
+    const data = await this.serial(() => api('mines/' + action, body));
+    this.apply(data.user);
+    this.emit('change');
+    return data;
   }
 
   launch(roundId) {

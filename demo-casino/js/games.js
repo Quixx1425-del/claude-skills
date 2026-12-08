@@ -1,6 +1,18 @@
 // Game catalogue. Add a game by giving it a route and a view module;
 // everything else (lobby cards, navigation) reads from this list.
+import { RISKS } from './plinko-engine.js';
+import { heat } from './ui.js';
+
 const G = (id) => `url(#${id})`;
+
+// Label, detail and chip colour of a history entry, for any game.
+export function roundInfo(r) {
+  if (r.g === 'mines') {
+    return { game: 'Mines', detail: `${r.mines} ${r.mines === 1 ? 'Mine' : 'Minen'} · ${r.picks} ${r.picks === 1 ? 'Feld' : 'Felder'}`, color: r.pay > 0 ? '#5ff7c4' : '#ff6b86' };
+  }
+  const R = RISKS[r.risk];
+  return { game: 'Plinko', detail: R ? `${R.label} · ${R.rows}` : String(r.risk || ''), color: heat(r.slot, R ? R.m100.length : 9) };
+}
 
 export const GAMES = [
   {
@@ -24,7 +36,7 @@ export const GAMES = [
       <text x="60" y="95" font-family="Unbounded,sans-serif" font-weight="700" font-size="44" fill="#fff">4.20×</text></svg>`,
   },
   {
-    id: 'mines', name: 'Mines', tag: 'Felder aufdecken', bg: '#14213b', glow: 'rgba(143,240,255,.5)',
+    id: 'mines', name: 'Mines', live: true, serverOnly: true, tag: 'Juwelen finden, Minen meiden', bg: '#14213b', glow: 'rgba(143,240,255,.5)',
     art: `<svg viewBox="0 0 400 300" aria-hidden="true"><rect width="400" height="300" fill="#14213b"/>
       ${Array.from({ length: 20 }, (_, k) => { const i = k % 5, j = Math.floor(k / 5); const x = 62 + i * 58, y = 38 + j * 58; const gem = [2, 6, 13, 17].includes(k), bomb = k === 9;
         return `<rect x="${x}" y="${y}" width="48" height="48" rx="10" fill="${gem ? '#163f4f' : bomb ? '#4a1830' : '#24345a'}"/>` +
