@@ -1,0 +1,8 @@
+worker
+tests
+node_modules
+README.md
+.wrangler
+.dev.vars
+.git
+CLAUDE.md

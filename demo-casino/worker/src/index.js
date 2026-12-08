@@ -1,0 +1,268 @@
+// Lumora API on Cloudflare Workers + D1.
+// The server is authoritative: it hashes passwords, keeps sessions, runs the
+// Plinko physics, books bets and payouts and grants the hourly bonus using
+// its own clock. Static files (the web app) are served from ./public.
+import { RISKS, buildBoard, simulateDrop, payoutFor } from '../../js/plinko-engine.js';
+import {
+  START_BALANCE, BONUS_AMOUNT, BONUS_INTERVAL, HISTORY_CAP, MIN_BET, MAX_BET, NAME_RE, newAccountState,
+} from '../../js/account.js';
+
+const COOKIE = 'lum_s';
+const SESSION_DAYS = 30;
+const PBKDF2_ITER = 10000;
+const MAX_BATCH = 10;
+const SETTINGS_KEYS = { sound: 'boolean', reduceMotion: 'boolean', risk: 'string', bet: 'number' };
+
+const enc = new TextEncoder();
+const b64 = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf)));
+const unb64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+
+function json(data, status = 200, headers = {}) {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...headers },
+  });
+}
+const fail = (status, code, message) => json({ api: true, ok: false, code, message }, status);
+
+// ---------------------------------------------------------------- crypto
+async function hashPassword(pass, saltB64) {
+  const salt = saltB64 ? unb64(saltB64) : crypto.getRandomValues(new Uint8Array(16));
+  const key = await crypto.subtle.importKey('raw', enc.encode(pass), 'PBKDF2', false, ['deriveBits']);
+  const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations: PBKDF2_ITER }, key, 256);
+  return { salt: b64(salt), hash: b64(bits) };
+}
+function safeEqual(a, b) {
+  if (a.length !== b.length) return false;
+  let d = 0;
+  for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return d === 0;
+}
+async function hmac(env, data) {
+  if (!env.SESSION_SECRET || env.SESSION_SECRET.length < 32) throw new Error('SESSION_SECRET missing');
+  const key = await crypto.subtle.importKey('raw', enc.encode(env.SESSION_SECRET), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  return b64(await crypto.subtle.sign('HMAC', key, enc.encode(data))).replace(/=+$/, '').replace(/\+/g, '-').replace(/\//g, '_');
+}
+async function sessionCookie(env, req, user) {
+  const exp = Date.now() + SESSION_DAYS * 864e5;
+  const body = `${user.id}.${exp}.${user.sess}`;
+  const secure = new URL(req.url).protocol === 'https:' ? '; Secure' : '';
+  return `${COOKIE}=${body}.${await hmac(env, body)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${SESSION_DAYS * 86400}${secure}`;
+}
+const clearCookie = `${COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`;
+async function sessionUser(env, req) {
+  const raw = (req.headers.get('cookie') || '').split(/;\s*/).find((c) => c.startsWith(COOKIE + '='));
+  if (!raw) return null;
+  const parts = raw.slice(COOKIE.length + 1).split('.');
+  if (parts.length !== 4) return null;
+  const [id, exp, sess, sig] = parts;
+  if (!safeEqual(sig, await hmac(env, `${id}.${exp}.${sess}`)) || +exp < Date.now()) return null;
+  const user = await env.DB.prepare('SELECT * FROM users WHERE id = ?').bind(+id).first();
+  if (!user || String(user.sess) !== sess) return null;
+  return user;
+}
+
+// ---------------------------------------------------------------- users
+function publicUser(u) {
+  return {
+    name: u.name, created: u.created, balance: u.balance, lastBonus: u.last_bonus, ver: u.ver,
+    stats: JSON.parse(u.stats), history: JSON.parse(u.history), settings: JSON.parse(u.settings), now: Date.now(),
+  };
+}
+async function save(env, u, fields) {
+  // Optimistic concurrency: only writes if nobody changed the row since we read it.
+  const r = await env.DB.prepare(
+    'UPDATE users SET balance = ?, last_bonus = ?, stats = ?, history = ?, settings = ?, name = ?, name_key = ?, ver = ver + 1 WHERE id = ? AND ver = ?',
+  ).bind(fields.balance, fields.lastBonus, JSON.stringify(fields.stats), JSON.stringify(fields.history), JSON.stringify(fields.settings),
+    fields.name, fields.name.toLowerCase(), u.id, u.ver).run();
+  return r.meta.changes === 1;
+}
+function fieldsOf(u) {
+  return { balance: u.balance, lastBonus: u.last_bonus, stats: JSON.parse(u.stats), history: JSON.parse(u.history), settings: JSON.parse(u.settings), name: u.name };
+}
+// Read-modify-write with retries when another request won the race.
+async function mutate(env, id, fn) {
+  for (let attempt = 0; attempt < 8; attempt++) {
+    if (attempt) await new Promise((r) => setTimeout(r, 5 + Math.random() * 20 * attempt));
+    const u = await env.DB.prepare('SELECT * FROM users WHERE id = ?').bind(id).first();
+    if (!u) return { error: fail(401, 'auth', 'Bitte melde dich erneut an.') };
+    const f = fieldsOf(u);
+    const out = fn(f, u);
+    if (out && out.error) return out;
+    if (await save(env, u, f)) {
+      const fresh = { ...u, balance: f.balance, last_bonus: f.lastBonus, stats: JSON.stringify(f.stats), history: JSON.stringify(f.history), settings: JSON.stringify(f.settings), name: f.name, ver: u.ver + 1 };
+      return { user: fresh, out };
+    }
+  }
+  return { error: fail(409, 'busy', 'Zu viele gleichzeitige Anfragen – bitte erneut versuchen.') };
+}
+
+// ---------------------------------------------------------------- handlers
+async function readJson(req) {
+  try { return await req.json(); } catch { return {}; }
+}
+
+async function register(env, req) {
+  const { name = '', pass = '' } = await readJson(req);
+  const n = String(name).trim();
+  if (!NAME_RE.test(n)) return fail(400, 'name', 'Spielername: 3–20 Zeichen (Buchstaben, Ziffern, _ . -).');
+  if (String(pass).length < 6 || String(pass).length > 200) return fail(400, 'pass', 'Das Passwort braucht mindestens 6 Zeichen.');
+  const exists = await env.DB.prepare('SELECT id FROM users WHERE name_key = ?').bind(n.toLowerCase()).first();
+  if (exists) return fail(409, 'taken', 'Dieser Spielername ist schon vergeben.');
+  const now = Date.now();
+  const s = newAccountState(n, now);
+  const h = await hashPassword(String(pass));
+  let res;
+  try {
+    res = await env.DB.prepare(
+      'INSERT INTO users (name, name_key, pass_hash, salt, created, balance, last_bonus, stats, history, settings, ver, sess) VALUES (?,?,?,?,?,?,?,?,?,?,0,1) RETURNING *',
+    ).bind(n, n.toLowerCase(), h.hash, h.salt, now, START_BALANCE, s.lastBonus, JSON.stringify(s.stats), '[]', JSON.stringify(s.settings)).first();
+  } catch (e) {
+    if (/UNIQUE/i.test(String(e.message))) return fail(409, 'taken', 'Dieser Spielername ist schon vergeben.');
+    throw e;
+  }
+  return json({ api: true, ok: true, created: true, user: publicUser(res) }, 200, { 'set-cookie': await sessionCookie(env, req, res) });
+}
+
+async function login(env, req) {
+  const { name = '', pass = '' } = await readJson(req);
+  const u = await env.DB.prepare('SELECT * FROM users WHERE name_key = ?').bind(String(name).trim().toLowerCase()).first();
+  // Hash even when the user doesn't exist, so timing reveals nothing.
+  const h = await hashPassword(String(pass), u ? u.salt : 'AAAAAAAAAAAAAAAAAAAAAA==');
+  if (!u || !safeEqual(h.hash, u.pass_hash)) return fail(401, 'login', 'Spielername oder Passwort ist falsch.');
+  return json({ api: true, ok: true, user: publicUser(u) }, 200, { 'set-cookie': await sessionCookie(env, req, u) });
+}
+
+function encodeFrames(frames) {
+  const q = new Int16Array(frames.length);
+  for (let i = 0; i < frames.length; i++) q[i] = Math.round(frames[i] * 1000);
+  return b64(q.buffer);
+}
+
+async function play(env, req, me) {
+  const body = await readJson(req);
+  const bet = body.bet, risk = RISKS[body.risk];
+  const count = Math.max(1, Math.min(MAX_BATCH, Math.floor(+body.count || 1)));
+  if (!risk) return fail(400, 'risk', 'Unbekannte Risikostufe');
+  if (!Number.isInteger(bet) || bet < MIN_BET) return fail(400, 'min', 'Mindesteinsatz: 0,10 $');
+  if (bet > MAX_BET) return fail(400, 'max', 'Höchsteinsatz: 1.000.000 $');
+  const board = buildBoard(risk.rows);
+  // Simulate outside the retry loop: one physics run per ball.
+  const sims = [];
+  const r = await mutate(env, me.id, (f) => {
+    const rounds = [];
+    for (let i = 0; i < count; i++) {
+      if (bet > f.balance) break;
+      if (!sims[i]) {
+        const seed = crypto.getRandomValues(new Uint32Array(1))[0];
+        sims[i] = { seed, sim: simulateDrop(board, seed) };
+      }
+      const { seed, sim } = sims[i];
+      const m = risk.m100[sim.slot];
+      const pay = payoutFor(bet, m);
+      f.balance = f.balance - bet + pay;
+      const st = f.stats;
+      st.rounds += 1; st.wagered += bet; st.paid += pay;
+      if (pay > bet) st.wins += 1; else if (pay < bet) st.losses += 1;
+      st.bestWin = Math.max(st.bestWin, pay - bet);
+      st.bestMult = Math.max(st.bestMult, m);
+      const t = Date.now();
+      const round = { id: `${t.toString(36)}${seed.toString(36)}${i}`, t, g: 'plinko', risk: risk.id, rows: risk.rows, bet, m, pay, slot: sim.slot, bal: f.balance, seed };
+      f.history.unshift(round);
+      rounds.push(round);
+    }
+    if (!rounds.length) return { error: fail(400, 'funds', 'Nicht genug Guthaben für diesen Einsatz.') };
+    if (f.history.length > HISTORY_CAP) f.history.length = HISTORY_CAP;
+    return rounds;
+  });
+  if (r.error) return r.error;
+  const rounds = r.out.map((round, i) => ({
+    round,
+    sim: { slot: sims[i].sim.slot, rate: sims[i].sim.rate, frames: encodeFrames(sims[i].sim.frames), hits: sims[i].sim.hits.map((v) => Math.round(v * 100) / 100) },
+  }));
+  return json({ api: true, ok: true, rounds, user: publicUser(r.user) });
+}
+
+async function bonus(env, req, me) {
+  const r = await mutate(env, me.id, (f) => {
+    const now = Date.now();
+    if (now < f.lastBonus + BONUS_INTERVAL) return { error: fail(400, 'notyet', 'Der nächste Bonus ist noch nicht verfügbar.') };
+    f.balance += BONUS_AMOUNT;
+    f.lastBonus = now;
+    f.stats.bonusCount += 1;
+    f.stats.bonusTotal += BONUS_AMOUNT;
+    return true;
+  });
+  if (r.error) return r.error;
+  return json({ api: true, ok: true, amount: BONUS_AMOUNT, user: publicUser(r.user) });
+}
+
+async function settings(env, req, me) {
+  const body = await readJson(req);
+  const r = await mutate(env, me.id, (f) => {
+    for (const [k, type] of Object.entries(SETTINGS_KEYS)) {
+      if (typeof body[k] !== type) continue;
+      if (k === 'risk' && !RISKS[body[k]]) continue;
+      if (k === 'bet' && !(Number.isInteger(body[k]) && body[k] >= MIN_BET && body[k] <= MAX_BET)) continue;
+      f.settings[k] = body[k];
+    }
+    return true;
+  });
+  if (r.error) return r.error;
+  return json({ api: true, ok: true, user: publicUser(r.user) });
+}
+
+async function rename(env, req, me) {
+  const { name = '' } = await readJson(req);
+  const n = String(name).trim();
+  if (!NAME_RE.test(n)) return fail(400, 'name', '3–20 Zeichen: Buchstaben, Ziffern, _ . -');
+  if (n.toLowerCase() !== me.name_key) {
+    const taken = await env.DB.prepare('SELECT id FROM users WHERE name_key = ?').bind(n.toLowerCase()).first();
+    if (taken) return fail(409, 'taken', 'Dieser Spielername ist schon vergeben.');
+  }
+  let r;
+  try { r = await mutate(env, me.id, (f) => { f.name = n; return true; }); } catch (e) {
+    if (/UNIQUE/i.test(String(e.message))) return fail(409, 'taken', 'Dieser Spielername ist schon vergeben.');
+    throw e;
+  }
+  if (r.error) return r.error;
+  return json({ api: true, ok: true, user: publicUser(r.user) });
+}
+
+async function leaderboard(env) {
+  const { results } = await env.DB.prepare('SELECT name, balance FROM users ORDER BY balance DESC LIMIT 10').all();
+  return json({ api: true, ok: true, top: results });
+}
+
+// ---------------------------------------------------------------- router
+export default {
+  async fetch(req, env) {
+    const url = new URL(req.url);
+    if (!url.pathname.startsWith('/api/')) return env.ASSETS.fetch(req);
+    try {
+      const route = `${req.method} ${url.pathname}`;
+      if (req.method === 'POST') {
+        // Same-origin check against cross-site form posts.
+        const origin = req.headers.get('origin');
+        if (origin && origin !== url.origin) return fail(403, 'origin', 'Ungültige Herkunft');
+      }
+      if (route === 'GET /api/health') return json({ api: true, ok: true });
+      if (route === 'POST /api/register') return await register(env, req);
+      if (route === 'POST /api/login') return await login(env, req);
+      if (route === 'POST /api/logout') return json({ api: true, ok: true }, 200, { 'set-cookie': clearCookie });
+      if (route === 'GET /api/leaderboard') return await leaderboard(env);
+      const me = await sessionUser(env, req);
+      // Not being logged in is a normal state for /api/me, not an error.
+      if (!me) return fail(route === 'GET /api/me' ? 200 : 401, 'auth', 'Nicht angemeldet');
+      if (route === 'GET /api/me') return json({ api: true, ok: true, user: publicUser(me) });
+      if (route === 'POST /api/play') return await play(env, req, me);
+      if (route === 'POST /api/bonus') return await bonus(env, req, me);
+      if (route === 'POST /api/settings') return await settings(env, req, me);
+      if (route === 'POST /api/rename') return await rename(env, req, me);
+      return fail(404, 'notfound', 'Unbekannte Anfrage');
+    } catch (e) {
+      console.error(e);
+      return fail(500, 'server', 'Serverfehler – bitte gleich noch einmal versuchen.');
+    }
+  },
+};

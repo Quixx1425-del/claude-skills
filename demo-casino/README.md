@@ -4,6 +4,7 @@ Casino-Plattform ausschließlich mit Spielgeld: keine Einzahlungen, keine Auszah
 
 ## Funktionen
 - **Konto**: Registrierung mit 1.000 $ Startguthaben. Guthaben in ganzen Cent gespeichert, kann nicht negativ werden.
+  - **Server (Cloudflare Workers + D1, Ordner `worker/`)**: Konto mit Spielername und Passwort, auf jedem Gerät gleich. Der Server rechnet Guthaben, Bonus-Timer (Serveruhr) und die Plinko-Physik; die Seite spielt die vom Server berechnete Flugbahn ab.
   - Als Claude-Artifact: Konto am Claude-Login (`db`-Capability, `data/users/<id>/account`), auf allen Geräten gleich.
   - Eigenständig (`index.html` über einen Webserver): lokale Konten mit Passwort (PBKDF2) im `localStorage`.
 - **Stündlicher Bonus**: 1.000 $ alle 60 Minuten, Countdown im Header. Vor dem Gutschreiben wird der gespeicherte Stand neu gelesen, damit Neuladen, Doppelklick oder ein zweiter Tab den Bonus nicht doppelt auszahlen. Eine zurückgestellte Uhr schaltet ihn nicht frei.
@@ -27,3 +28,12 @@ Geprüft werden Startguthaben, Bonus-Sperren, Einsatzprüfung, Auszahlung = Eins
 python3 -m http.server 8765
 ```
 Danach `http://localhost:8765/` öffnen.
+
+## Server (Cloudflare)
+```bash
+cd worker
+npm ci
+npm run migrate:local
+npx wrangler dev
+```
+Vorher `worker/.dev.vars` mit `SESSION_SECRET=<64 Hex-Zeichen>` anlegen. Veröffentlichen mit `npx wrangler deploy` (siehe `CLAUDE.md`).

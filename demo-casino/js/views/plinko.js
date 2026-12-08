@@ -109,7 +109,7 @@ export function createPlinkoView(app) {
   }
 
   function setRisk(id) {
-    if (inFlight > 0 && id !== risk) { toast('Warte, bis alle Kugeln gelandet sind.', 'bad'); return; }
+    if ((inFlight > 0 || (auto && (auto.fetching || auto.queue.length))) && id !== risk) { toast('Warte, bis alle Kugeln gelandet sind.', 'bad'); return; }
     risk = id;
     renderer.setRisk(RISKS[id]);
     $$('[data-risk]', el).forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.risk === id)));
@@ -128,20 +128,11 @@ export function createPlinkoView(app) {
   }
 
   // ---------- play ----------
-  function drop() {
-    const b = bet();
-    const e = betError(b);
-    if (e) { refreshBet(); toast(e, 'bad'); betIn.focus(); return false; }
-    if (inFlight >= MAX_IN_FLIGHT) { toast('Zu viele Kugeln gleichzeitig – kurz warten.', 'bad'); return false; }
-    let res;
-    try {
-      res = acc().playPlinko(b, risk);
-    } catch (err) {
-      toast(err instanceof GameError ? err.message : 'Fehler: ' + err.message, 'bad');
-      return false;
-    }
-    sfx.click();
-    const { round, sim } = res;
+  // Server mode: rounds are played on the server, the reply carries the
+  // exact trajectory to animate. Local mode: played in this browser.
+  const remote = () => app.store.mode === 'server';
+
+  function launchBall({ round, sim }) {
     setFlight(inFlight + 1);
     let done = false;
     const finish = () => {
@@ -154,6 +145,36 @@ export function createPlinkoView(app) {
     renderer.addBall(sim, { onLand: finish, onHit: (s) => sfx.pin(s) });
     // If frames aren't being drawn (hidden tab/view), still settle on time.
     setTimeout(() => { renderer.catchUp(); finish(); }, sim.duration * 1000 + 400);
+  }
+
+  function drop() {
+    const b = bet();
+    const e = betError(b);
+    if (e) { refreshBet(); toast(e, 'bad'); betIn.focus(); return false; }
+    if (inFlight >= MAX_IN_FLIGHT) { toast('Zu viele Kugeln gleichzeitig – kurz warten.', 'bad'); return false; }
+    if (remote()) {
+      setFlight(inFlight + 1);
+      sfx.click();
+      acc().playPlinko(b, risk, 1)
+        .then(([res]) => { setFlight(inFlight - 1); launchBall(res); })
+        .catch((err) => {
+          setFlight(inFlight - 1);
+          toast(err instanceof GameError ? err.message : 'Fehler: ' + err.message, 'bad');
+          if (auto) stopAuto('Autoplay gestoppt.');
+        })
+        .finally(refreshBet);
+      refreshBet();
+      return true;
+    }
+    let res;
+    try {
+      res = acc().playPlinko(b, risk);
+    } catch (err) {
+      toast(err instanceof GameError ? err.message : 'Fehler: ' + err.message, 'bad');
+      return false;
+    }
+    sfx.click();
+    launchBall(res);
     refreshBet();
     return true;
   }
@@ -200,6 +221,8 @@ export function createPlinkoView(app) {
       stopLoss: Number.isFinite(loss) && loss > 0 ? loss : null,
       gap: +$('#a-speed', el).value || AUTO_GAP,
       timer: null,
+      queue: [],
+      fetching: false,
     };
     lockAutoInputs(true);
     autoStep();
@@ -207,11 +230,43 @@ export function createPlinkoView(app) {
   }
   function autoStep() {
     if (!auto) return;
+    if (remote()) return autoStepRemote();
     if (auto.left <= 0) return stopAuto('Alle Würfe gespielt.');
     if (!drop()) return stopAuto('Autoplay gestoppt.');
     auto.left -= 1;
     renderAutoStatus();
     auto.timer = setTimeout(autoStep, auto.gap);
+  }
+  // Server autoplay: rounds are fetched in small batches (fewer requests),
+  // then launched one by one at the chosen pace.
+  function autoStepRemote() {
+    if (auto.queue.length) {
+      const r = auto.queue.shift();
+      acc().launch(r.round.id);
+      launchBall(r);
+    } else if (auto.left <= 0 && !auto.fetching) {
+      return stopAuto('Alle Würfe gespielt.');
+    }
+    autoFetch();
+    renderAutoStatus();
+    if (auto) auto.timer = setTimeout(autoStep, auto.gap);
+  }
+  function autoFetch() {
+    const a = auto;
+    if (!a || a.fetching || a.queue.length > 1 || a.left <= 0) return;
+    const b = bet();
+    const e = betError(b);
+    if (e) { if (!a.queue.length) stopAuto(e); return; }
+    const n = Math.max(1, Math.min(a.left, 10, Math.ceil(1500 / a.gap)));
+    a.fetching = true;
+    acc().playPlinko(b, risk, n, { queued: true })
+      .then((list) => {
+        a.left -= list.length;
+        if (auto === a) a.queue.push(...list);
+        else for (const r of list) { acc().launch(r.round.id); launchBall(r); }
+      })
+      .catch((err) => { if (auto === a) stopAuto(err instanceof GameError ? err.message : 'Autoplay gestoppt.'); })
+      .finally(() => { a.fetching = false; refreshBet(); });
   }
   function autoCheck() {
     if (!auto) return;
@@ -221,12 +276,16 @@ export function createPlinkoView(app) {
   }
   function renderAutoStatus() {
     if (!auto) return;
-    $('#auto-status', el).textContent = `${auto.left === Infinity ? '∞' : auto.left} übrig · Netto ${fmtSigned(auto.net)}`;
+    const left = auto.left + (auto.queue ? auto.queue.length : 0);
+    $('#auto-status', el).textContent = `${left === Infinity ? '∞' : left} übrig · Netto ${fmtSigned(auto.net)}`;
   }
   function stopAuto(msg) {
     if (!auto) return;
     clearTimeout(auto.timer);
+    const queued = auto.queue || [];
     auto = null;
+    // Rounds already played on the server still drop, all at once.
+    for (const r of queued) { acc().launch(r.round.id); launchBall(r); }
     lockAutoInputs(false);
     $('#auto-status', el).textContent = msg || '';
     renderSend();

@@ -1,4 +1,5 @@
 import { connectCloud, LocalStore, hashPassword } from './store.js';
+import { detectServer, ServerStore, RemoteAccount, api } from './remote.js';
 import { Account, newAccountState, normalizeState, NAME_RE, GameError, BONUS_INTERVAL } from './account.js';
 import { h, $, $$, esc, fmtMoney, fmtSigned, fmtCountdown, toast, tweenNumber, initials, ICON } from './ui.js';
 import { setSoundEnabled, sfx } from './sound.js';
@@ -28,6 +29,16 @@ window.__lumora = app; // handy for debugging in the console
 // ---------------------------------------------------------------- boot
 async function boot() {
   root.innerHTML = `<div class="boot"><div style="text-align:center"><div class="spin"></div><p class="muted" id="boot-msg">Konto wird geladen …</p><p id="boot-slow"></p></div></div>`;
+  // Hosted on the Lumora server: accounts live in its database.
+  if (!window.claude) {
+    const server = await detectServer();
+    if (server) {
+      app.store = new ServerStore();
+      if (server.user) start(server.user);
+      else renderAuth('server-register');
+      return;
+    }
+  }
   let settled = false;
   const cloud = await connectCloud(() => {
       if (settled) return;
@@ -67,7 +78,8 @@ function startLocal() {
 const GUEST_NOTE = 'Achtung: Über diesen geteilten Link kann dein Spielstand nicht dauerhaft gespeichert werden. Er liegt nur vorübergehend in diesem Browser und kann verloren gehen, zum Beispiel in der Claude-App, in einem anderen Browser oder nach einiger Zeit.';
 function renderAuth(kind, notice = '') {
   const cloud = kind === 'cloud';
-  const login = kind === 'login';
+  const server = kind.startsWith('server');
+  const login = kind === 'login' || kind === 'server-login';
   root.innerHTML = '';
   const el = h(`<div class="auth">
     <section class="auth-art"><canvas aria-hidden="true"></canvas>
@@ -79,7 +91,7 @@ function renderAuth(kind, notice = '') {
       <form novalidate>
         ${notice ? `<div class="gift" style="background:rgba(143,240,255,.08);border-color:rgba(143,240,255,.3)"><div class="note" style="color:var(--ink-2)">${esc(notice)}</div></div>` : ''}
         <div><h2 style="font-size:26px">${login ? 'Willkommen zurück' : 'Konto erstellen'}</h2>
-        <p class="muted" style="margin-top:6px">${cloud ? 'Dein Konto wird mit deinem Claude-Login verknüpft. Guthaben, Bonus-Timer und Verlauf sind auf allen deinen Geräten gleich.' : login ? 'Melde dich mit deinem lokalen Konto an.' : 'Lokales Konto: Daten bleiben in diesem Browser gespeichert.'}</p></div>
+        <p class="muted" style="margin-top:6px">${server ? (login ? 'Melde dich mit Spielername und Passwort an. Dein Konto ist auf jedem Gerät gleich.' : 'Dein Konto wird auf dem Server gespeichert. Du kannst dich auf jedem Gerät mit Name und Passwort anmelden.') : cloud ? 'Dein Konto wird mit deinem Claude-Login verknüpft. Guthaben, Bonus-Timer und Verlauf sind auf allen deinen Geräten gleich.' : login ? 'Melde dich mit deinem lokalen Konto an.' : 'Lokales Konto: Daten bleiben in diesem Browser gespeichert.'}</p></div>
         ${login ? '' : `<div class="gift">${ICON.gift}<div><b>1.000 $ Startguthaben</b><div class="note">plus jede Stunde 1.000 $ Bonus, nur virtuelles Geld</div></div></div>`}
         <div class="field"><label for="a-name">Spielername</label><input class="input" id="a-name" name="name" autocomplete="username" maxlength="20" required></div>
         ${cloud ? '' : `<div class="field"><label for="a-pass">Passwort</label><input class="input" id="a-pass" name="pass" type="password" autocomplete="${login ? 'current-password' : 'new-password'}" required></div>`}
@@ -93,7 +105,7 @@ function renderAuth(kind, notice = '') {
   const stopDecor = decorBoard($('canvas', el), 'high');
   const form = $('form', el);
   const err = $('[data-err]', el);
-  $('[data-switch]', el)?.addEventListener('click', () => { stopDecor(); renderAuth(login ? 'register' : 'login', notice); });
+  $('[data-switch]', el)?.addEventListener('click', () => { stopDecor(); renderAuth((server ? 'server-' : '') + (login ? 'register' : 'login'), notice); });
   $('#a-name', el).focus();
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -105,7 +117,10 @@ function renderAuth(kind, notice = '') {
     if (!cloud && pass.length < (login ? 1 : 6)) { err.textContent = login ? 'Bitte Passwort eingeben.' : 'Das Passwort braucht mindestens 6 Zeichen.'; return; }
     btn.disabled = true;
     try {
-      if (cloud) {
+      if (server) {
+        const data = await api(login ? 'login' : 'register', { name, pass });
+        stopDecor(); start(data.user, !!data.created);
+      } else if (cloud) {
         // Never overwrite an account that already exists (e.g. created on another device meanwhile).
         const existing = await app.store.load();
         const state = existing || newAccountState(name, Date.now());
@@ -141,7 +156,7 @@ function renderAuth(kind, notice = '') {
         stopDecor(); start(state, true);
       }
     } catch (ex) {
-      err.textContent = 'Das hat nicht geklappt: ' + (ex.message || ex.code || ex);
+      err.textContent = ex instanceof GameError ? ex.message : 'Das hat nicht geklappt: ' + (ex.message || ex.code || ex);
       btn.disabled = false;
     }
   });
@@ -149,7 +164,7 @@ function renderAuth(kind, notice = '') {
 
 // ---------------------------------------------------------------- shell
 function start(state, isNew = false) {
-  const acc = new Account(app.store, state);
+  const acc = app.store.mode === 'server' ? new RemoteAccount(state) : new Account(app.store, state);
   app.account = acc;
   setSoundEnabled(acc.state.settings.sound);
   document.documentElement.classList.toggle('reduce-motion', !!acc.state.settings.reduceMotion);
@@ -237,6 +252,8 @@ function start(state, isNew = false) {
 
 function onVisible() {
   if (document.visibilityState === 'hidden') app.account?.flush().catch(() => {});
+  // Server mode: pick up changes made on another device meanwhile.
+  else if (app.store?.mode === 'server') app.account?.refresh().catch(() => {});
 }
 
 function lock() {
@@ -284,6 +301,7 @@ app.claimBonus = async () => {
 
 app.logout = async () => {
   await app.account.flush().catch(() => {});
+  if (app.store.mode === 'server') await api('logout', {}).catch(() => {});
   app.store.setSession(null);
   location.hash = '';
   location.reload();

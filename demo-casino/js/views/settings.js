@@ -6,6 +6,7 @@ export function renderSettings(app) {
   const acc = app.account;
   const s = acc.state.settings;
   const local = app.store.mode === 'local';
+  const server = app.store.mode === 'server';
   const el = h(`<div class="settings">
     <h1>Einstellungen</h1>
     <section class="card">
@@ -25,10 +26,12 @@ export function renderSettings(app) {
         <label class="switch"><input type="checkbox" data-set="reduceMotion" aria-label="Animationen reduzieren"><span></span></label></div>
     </section>
     <section class="card">
-      <div class="setting"><div><h3>Konto</h3><p>${local
+      <div class="setting"><div><h3>Konto</h3><p>${server
+        ? 'Dein Konto ist auf dem Lumora-Server gespeichert. Melde dich auf jedem Gerät mit Spielername und Passwort an.'
+        : local
         ? 'Lokales Konto: Guthaben und Verlauf sind in diesem Browser gespeichert und mit deinem Passwort geschützt.'
         : 'Dein Konto ist mit deinem Claude-Login verknüpft. Guthaben, Bonus-Timer und Verlauf sind auf allen deinen Geräten gleich.'}</p></div>
-        ${local ? '<button class="btn" data-logout>Abmelden</button>' : ''}</div>
+        ${local || server ? '<button class="btn" data-logout>Abmelden</button>' : ''}</div>
       ${local ? `<div class="setting"><div><h3>Konto löschen</h3><p>Entfernt dieses lokale Konto mit Guthaben und Verlauf aus diesem Browser.</p></div>
         <button class="btn danger" data-delete>Löschen</button></div>` : ''}
     </section>
@@ -40,10 +43,10 @@ export function renderSettings(app) {
   $('[data-set=sound]', el).checked = !!s.sound;
   $('[data-set=reduceMotion]', el).checked = !!s.reduceMotion;
 
-  $('[data-rename]', el).addEventListener('submit', (e) => {
+  $('[data-rename]', el).addEventListener('submit', async (e) => {
     e.preventDefault();
     try {
-      acc.rename(nameIn.value.trim());
+      await acc.rename(nameIn.value.trim());
       $('[data-rename-err]', el).textContent = '';
       toast('Spielername gespeichert.', 'good');
     } catch (err) {

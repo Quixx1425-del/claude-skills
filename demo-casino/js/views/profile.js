@@ -39,7 +39,7 @@ export function renderProfile(app) {
     const s = acc.state;
     $('[data-av]', el).textContent = initials(s.name);
     $('[data-name]', el).textContent = s.name;
-    $('[data-since]', el).textContent = `Mitglied seit ${fmtDate(s.created)} · ${app.store.mode === 'cloud' ? 'mit deinem Claude-Login verknüpft' : 'lokales Konto in diesem Browser'}`;
+    $('[data-since]', el).textContent = `Mitglied seit ${fmtDate(s.created)} · ${app.store.mode === 'server' ? 'auf dem Server gespeichert' : app.store.mode === 'cloud' ? 'mit deinem Claude-Login verknüpft' : 'lokales Konto in diesem Browser'}`;
     $('[data-bal]', el).textContent = fmtMoney(acc.shownBalance);
     const st = s.stats, net = st.paid - st.wagered;
     const tiles = [
