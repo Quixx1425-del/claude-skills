@@ -2,6 +2,7 @@
 // everything else (lobby cards, navigation) reads from this list.
 import { RISKS } from './plinko-engine.js';
 import { heat } from './ui.js';
+import { FF_MODES, ffEndLabel } from './freefall-engine.js';
 
 const G = (id) => `url(#${id})`;
 
@@ -9,6 +10,9 @@ const G = (id) => `url(#${id})`;
 export function roundInfo(r) {
   if (r.g === 'mines') {
     return { game: 'Mines', detail: `${r.mines} ${r.mines === 1 ? 'Mine' : 'Minen'} · ${r.picks} ${r.picks === 1 ? 'Feld' : 'Felder'}`, color: r.pay > 0 ? '#5ff7c4' : '#ff6b86' };
+  }
+  if (r.g === 'freefall') {
+    return { game: 'Freifall', detail: `${FF_MODES[r.mode] ? FF_MODES[r.mode].label : ''} · ${ffEndLabel(r)}`, color: r.pay > r.bet ? '#ffc857' : r.pay > 0 ? '#5ff7c4' : '#ff6b86' };
   }
   const R = RISKS[r.risk];
   return { game: 'Plinko', detail: R ? `${R.label} · ${R.rows}` : String(r.risk || ''), color: heat(r.slot, R ? R.m100.length : 9) };
@@ -25,6 +29,17 @@ export const GAMES = [
       ${[0, 1, 2, 3, 4, 5].map((r) => Array.from({ length: r + 3 }, (_, j) => `<circle cx="${200 + (j - (r + 2) / 2) * 38}" cy="${50 + r * 34}" r="4.2" fill="#fff" opacity="${0.55 + r * 0.07}"/>`).join('')).join('')}
       ${['#ff2e63', '#ff6240', '#ffa036', '#ffd64a', '#ffd64a', '#ffa036', '#ff6240', '#ff2e63'].map((c, i) => `<rect x="${200 + (i - 3.5) * 38 - 16}" y="252" width="32" height="22" rx="5" fill="${c}"/>`).join('')}
       <circle cx="181" cy="132" r="11" fill="${G('pk-b')}"/><circle cx="181" cy="132" r="22" fill="#ff5c8a" opacity=".18"/></svg>`,
+  },
+  {
+    id: 'freefall', name: 'Freifall', live: true, serverOnly: true, tag: 'Springen, fallen, Jackpot', bg: '#1f4f9e', glow: 'rgba(255,200,87,.55)',
+    art: `<svg viewBox="0 0 400 300" aria-hidden="true"><defs><linearGradient id="ff-a" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2c62c4"/><stop offset="1" stop-color="#a9ddff"/></linearGradient></defs>
+      <rect width="400" height="300" fill="url(#ff-a)"/>
+      <g fill="#fff" opacity=".85"><circle cx="70" cy="200" r="22"/><circle cx="96" cy="190" r="28"/><circle cx="124" cy="202" r="20"/><rect x="52" y="200" width="88" height="22"/></g>
+      <g transform="translate(40 34)"><path d="M0 30 L250 26 Q300 34 292 50 Q284 66 240 64 L20 64 Q-6 60 0 30Z" fill="#f4f6fb"/><path d="M6 32 L-20 -14 L6 -14 L40 30Z" fill="#e9edf8"/><rect x="0" y="46" width="290" height="5" fill="#3a3fa8"/><rect x="118" y="28" width="22" height="36" rx="4" fill="#1b2340"/></g>
+      <circle cx="300" cy="150" r="18" fill="#ffc857"/><text x="300" y="157" text-anchor="middle" font-family="Manrope,sans-serif" font-weight="800" font-size="20" fill="#9a6200">$</text>
+      <g transform="translate(205 160) rotate(-14)"><path d="M-8 -6 L-26 -22 M8 -6 L26 -22 M-5 10 L-16 28 M5 10 L16 28" stroke="#d62839" stroke-width="7" stroke-linecap="round"/><rect x="-10" y="-12" width="20" height="26" rx="8" fill="#d62839"/><circle cx="0" cy="-21" r="10" fill="#f7f8ff"/><rect x="-8.5" y="-23" width="17" height="6" rx="3" fill="#3df5b2"/></g>
+      <rect x="180" y="214" width="66" height="26" rx="13" fill="rgba(10,9,24,.78)" stroke="#ffc857"/><text x="213" y="232" text-anchor="middle" font-family="Manrope,sans-serif" font-weight="800" font-size="14" fill="#ffc857">$284,50</text>
+      <rect x="0" y="270" width="400" height="30" fill="#4fc35e"/><rect x="300" y="180" width="54" height="90" fill="#3a5592"/><path d="M330 268 a32 32 0 0 1 64 0z" fill="#ffc857"/></svg>`,
   },
   {
     id: 'crash', name: 'Crash', tag: 'Steigender Multiplikator', bg: '#10223a', glow: 'rgba(61,245,178,.5)',

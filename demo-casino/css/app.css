@@ -403,7 +403,7 @@ p { margin: 0; }
   .top .brand small, .top-title { display: none; }
   .page { padding: 14px 14px 96px; }
   .tabbar {
-    display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); position: fixed; z-index: 30; left: 0; right: 0; bottom: 0;
+    display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); position: fixed; z-index: 30; left: 0; right: 0; bottom: 0;
     padding: 6px 8px calc(6px + env(safe-area-inset-bottom)); background: rgba(15, 13, 34, .92);
     backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border-top: 1px solid var(--line);
   }
@@ -422,6 +422,18 @@ p { margin: 0; }
   .profile-head { grid-template-columns: auto minmax(0, 1fr); }
   .profile-head .bal { grid-column: 1 / -1; text-align: left; }
 }
+/* ---------- Freifall ---------- */
+.ff-stage { background: #2c62c4; overflow: hidden; }
+.ff-opt { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 14px; border-radius: 14px; background: var(--surface); border: 1px solid var(--line); }
+.ff-opt b { display: block; font-size: 14px; }
+.ff-opt small { display: block; color: var(--ink-3); font-size: 12px; font-weight: 650; line-height: 1.35; margin-top: 2px; }
+.ff-opt.slim { padding: 6px 10px; }
+.ff-row { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px; align-items: center; }
+.ff-row .input { height: 44px; font-size: 14px; }
+.ff-chaos { min-height: 46px; border-color: rgba(255, 154, 61, .55); color: #ffb672; background: rgba(255, 154, 61, .08); }
+.ff-chaos b { margin-left: 6px; color: var(--ink); }
+.send .ff-cost { font-size: 13px; font-weight: 750; opacity: .75; margin-left: 6px; }
+.send.stop { background: var(--surface-3); color: var(--ink); box-shadow: none; }
 @media (max-width: 700px) {
   .game-layout { grid-template-columns: minmax(0, 1fr); }
   .controls { order: 2; border-right: 0; border-top: 1px solid var(--line); gap: 14px; }

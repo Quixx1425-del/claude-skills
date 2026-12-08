@@ -173,6 +173,26 @@ export class RemoteAccount {
     return data;
   }
 
+  // Freifall: one jump, booked at once. The win stays hidden (pending) until
+  // the page has shown the landing and calls reveal().
+  async playFreefall(bet, mode, cost) {
+    this.validateBet(cost);
+    this.reserved += cost;
+    this.emit('change');
+    let data;
+    try {
+      data = await this.serial(() => api('freefall', { bet, mode }));
+    } finally {
+      this.reserved -= cost;
+    }
+    const { round, fall } = data;
+    this.pending.set(round.id, { pay: round.pay, bet: round.bet, launched: true });
+    this.apply(data.user);
+    this.emit('bet', round);
+    this.emit('change');
+    return { round, fall };
+  }
+
   launch(roundId) {
     const p = this.pending.get(roundId);
     if (p && !p.launched) { p.launched = true; this.emit('change'); }

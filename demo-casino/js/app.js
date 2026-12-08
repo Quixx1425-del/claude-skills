@@ -6,6 +6,7 @@ import { setSoundEnabled, sfx } from './sound.js';
 import { renderLobby, decorBoard } from './views/lobby.js';
 import { createPlinkoView } from './views/plinko.js';
 import { renderMines } from './views/mines.js';
+import { renderFreefall } from './views/freefall.js';
 import { renderProfile } from './views/profile.js';
 import { renderSettings } from './views/settings.js';
 
@@ -15,8 +16,9 @@ const ROUTES = {
   lobby: { title: 'Lobby', icon: 'lobby', render: renderLobby },
   plinko: { title: 'Plinko', icon: 'plinko' },
   mines: { title: 'Mines', icon: 'mines', render: renderMines },
+  freefall: { title: 'Freifall', icon: 'freefall', render: renderFreefall },
   profile: { title: 'Profil', icon: 'profile', render: renderProfile },
-  settings: { title: 'Einstellungen', icon: 'settings', render: renderSettings },
+  settings: { title: 'Einstellungen', short: 'Optionen', icon: 'settings', render: renderSettings },
 };
 
 const app = {
@@ -171,10 +173,10 @@ function start(state, isNew = false) {
   setSoundEnabled(acc.state.settings.sound);
   document.documentElement.classList.toggle('reduce-motion', !!acc.state.settings.reduceMotion);
   root.innerHTML = '';
-  const nav = Object.entries(ROUTES).map(([id, r]) => `<a href="#${id}" data-route="${id}">${ICON[r.icon]}<span>${r.title}</span>${id === 'plinko' || id === 'mines' ? '<span class="tag">Live</span>' : ''}</a>`);
+  const nav = Object.entries(ROUTES).map(([id, r]) => `<a href="#${id}" data-route="${id}">${ICON[r.icon]}<span>${r.title}</span>${['plinko', 'mines', 'freefall'].includes(id) ? '<span class="tag">Live</span>' : ''}</a>`);
   const shell = h(`<div class="shell">
     <aside class="side"><a class="brand" href="#lobby">${ICON.logo}<span><b>Lumora</b><small>DEMO-CASINO</small></span></a>
-      <nav class="nav" aria-label="Hauptnavigation">${nav.slice(0, 3).join('')}<div class="sep"></div>${nav.slice(3).join('')}</nav>
+      <nav class="nav" aria-label="Hauptnavigation">${nav.slice(0, 4).join('')}<div class="sep"></div>${nav.slice(4).join('')}</nav>
       <div class="side-foot"><strong>Nur Spielgeld</strong>Keine Einzahlungen, keine Auszahlungen, kein echtes Geld.</div></aside>
     <div class="main">
       <header class="top">
@@ -188,7 +190,7 @@ function start(state, isNew = false) {
       </header>
       <main class="page" id="page"></main>
     </div>
-    <nav class="tabbar" aria-label="Navigation">${Object.entries(ROUTES).map(([id, r]) => `<a href="#${id}" data-route="${id}">${ICON[r.icon]}<span>${r.title}</span></a>`).join('')}</nav>
+    <nav class="tabbar" aria-label="Navigation">${Object.entries(ROUTES).map(([id, r]) => `<a href="#${id}" data-route="${id}">${ICON[r.icon]}<span>${r.short || r.title}</span></a>`).join('')}</nav>
   </div>`);
   root.append(shell);
   app.page = $('#page', shell);

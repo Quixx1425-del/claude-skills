@@ -5,6 +5,7 @@
 import { STATIC } from './static.gen.js';
 import { RISKS, buildBoard, simulateDrop, payoutFor } from '../../js/plinko-engine.js';
 import { MINES_TILES, MINES_MIN, MINES_MAX, minesM100, safeTiles } from '../../js/mines-engine.js';
+import { FF_MODES, generateFall, ffPay } from '../../js/freefall-engine.js';
 import {
   START_BALANCE, BONUS_AMOUNT, BONUS_INTERVAL, HISTORY_CAP, MIN_BET, MAX_BET, NAME_RE, newAccountState,
 } from '../../js/account.js';
@@ -13,7 +14,7 @@ const COOKIE = 'lum_s';
 const SESSION_DAYS = 30;
 const PBKDF2_ITER = 10000;
 const MAX_BATCH = 10;
-const SETTINGS_KEYS = { sound: 'boolean', reduceMotion: 'boolean', risk: 'string', bet: 'number', mines: 'number' };
+const SETTINGS_KEYS = { sound: 'boolean', reduceMotion: 'boolean', risk: 'string', bet: 'number', mines: 'number', ffAnte: 'boolean', ffTurbo: 'boolean' };
 
 const enc = new TextEncoder();
 const b64 = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf)));
@@ -272,6 +273,38 @@ async function minesCashout(env, req, me) {
   return json({ api: true, ok: true, result: r.out, user: publicUser(r.user) });
 }
 
+// ---------------------------------------------------------------- freefall
+// One jump: the server rolls the seed, decides the whole fall and books cost
+// and win at once. The page gets the fall to animate it.
+async function freefall(env, req, me) {
+  const { bet, mode } = await readJson(req);
+  const M = FF_MODES[mode];
+  if (!M || !Object.hasOwn(FF_MODES, mode)) return fail(400, 'mode', 'Unbekannter Modus');
+  if (!Number.isInteger(bet) || bet < MIN_BET) return fail(400, 'min', 'Mindesteinsatz: 0,10 $');
+  const cost = bet * M.cost;
+  if (cost > MAX_BET) return fail(400, 'max', 'Höchsteinsatz: 1.000.000 $');
+  const seed = crypto.getRandomValues(new Uint32Array(1))[0];
+  const fall = generateFall(seed, mode);
+  const pay = ffPay(bet, fall.end.mb);
+  const m = Math.floor(fall.end.mb / M.cost / 100); // multiplier on the cost, in hundredths
+  const r = await mutate(env, me.id, (f) => {
+    if (cost > f.balance) return { error: fail(400, 'funds', 'Nicht genug Guthaben für diesen Einsatz.') };
+    f.balance = f.balance - cost + pay;
+    const st = f.stats;
+    st.rounds += 1; st.wagered += cost; st.paid += pay;
+    if (pay > cost) st.wins += 1; else if (pay < cost) st.losses += 1;
+    st.bestWin = Math.max(st.bestWin, pay - cost);
+    st.bestMult = Math.max(st.bestMult, m);
+    const t = Date.now();
+    const round = { id: `f${t.toString(36)}${seed.toString(36)}`, t, g: 'freefall', mode, base: bet, bet: cost, m, pay, bal: f.balance, end: fall.end.type, zone: fall.end.zone || fall.accident };
+    f.history.unshift(round);
+    if (f.history.length > HISTORY_CAP) f.history.length = HISTORY_CAP;
+    return round;
+  });
+  if (r.error) return r.error;
+  return json({ api: true, ok: true, round: r.out, fall, user: publicUser(r.user) });
+}
+
 async function bonus(env, req, me) {
   const r = await mutate(env, me.id, (f) => {
     const now = Date.now();
@@ -361,6 +394,7 @@ export default {
       if (route === 'POST /api/mines/start') return await minesStart(env, req, me);
       if (route === 'POST /api/mines/reveal') return await minesReveal(env, req, me);
       if (route === 'POST /api/mines/cashout') return await minesCashout(env, req, me);
+      if (route === 'POST /api/freefall') return await freefall(env, req, me);
       if (route === 'POST /api/settings') return await settings(env, req, me);
       if (route === 'POST /api/rename') return await rename(env, req, me);
       return fail(404, 'notfound', 'Unbekannte Anfrage');
