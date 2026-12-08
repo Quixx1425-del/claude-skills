@@ -130,7 +130,22 @@ function limbs(pose, t) {
     legs: [[-5, 11, -6, 21, -7, 30], [5, 11, 6, 21, 7, 30]], mouth: 'smile',
   };
 }
+// The falling character: the player's picture (img/guy.png); the drawn
+// stuntman below is only a fallback while it loads.
+const GUY_IMG = typeof Image !== 'undefined' ? Object.assign(new Image(), { src: '/img/guy.png' }) : null;
+const GUY_H = 78;                          // drawn height in world px, feet at +FEET
 function drawGuy(c, pose, t, scarf = false) {
+  if (GUY_IMG && GUY_IMG.complete && GUY_IMG.naturalWidth) {
+    const w = (GUY_H * GUY_IMG.naturalWidth) / GUY_IMG.naturalHeight;
+    // a little life in the pose: flapping while falling, a hop when cheering
+    const sway = pose === 'fall' || pose === 'flail' ? Math.sin(t * (pose === 'flail' ? 18 : 9)) * 0.07 : 0;
+    const hop = pose === 'cheer' ? -Math.abs(Math.sin(t * 6)) * 5 : 0;
+    const squash = pose === 'sit' ? 0.92 : 1;
+    c.save(); c.rotate(sway); c.translate(0, hop + 30); c.scale(1, squash);
+    c.drawImage(GUY_IMG, -w / 2, -GUY_H, w, GUY_H);
+    c.restore();
+    return;
+  }
   const L = limbs(pose, t);
   c.lineCap = 'round'; c.lineJoin = 'round';
   const poly = (p) => { c.beginPath(); c.moveTo(p[0], p[1]); c.lineTo(p[2], p[3]); c.lineTo(p[4], p[5]); };
