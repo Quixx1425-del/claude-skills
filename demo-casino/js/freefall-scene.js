@@ -25,9 +25,9 @@ const hitVy = (vy) => Math.max(vy, 1.2 * HS) * (-0.28 + Math.random() * 1.15);
 const hitVx = () => (0.25 + Math.random() * 1.25) * HS;
 // Time between hits (log-normal) as measured: normal/ante rounds median 0.83 s,
 // chaos rounds 0.57 s. Spawning ahead adds a little, hence the smaller values.
-const nextHitIn = (chaos) => (chaos ? 0.33 : 0.68) * Math.exp(0.95 * gauss());
+const nextHitIn = (chaos) => (chaos ? 0.33 : 0.6) * Math.exp(0.95 * gauss());
 function gauss() { let u = 0, v = 0; while (!u) u = Math.random(); while (!v) v = Math.random(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); }
-const DEPTH_K = 2.2;      // the fall is drawn 2.2× longer than the server's depth scale, so rounds last as long as in the reference
+const DEPTH_K = 2.4;      // the fall is drawn 2.4× longer than the server's depth scale, so rounds last as long as in the reference
 const CAM_Y = 0.55;
 const SKY_PAD = 450;      // the sky reaches this far beyond the ground scene on both sides       // he stays at 50 % width, 55 % height of the screen
 const ZONE_X = { tramp: 72, truck: 205, tower: 420, dome: 640 };
@@ -744,7 +744,7 @@ export function createFreefallScene(canvas) {
       const sd = side(b.x);
       S.bump = null;
       S.nextBump = S.ft + nextHitIn(S.fall.mode === 'chaos');
-      if (Math.random() < 0.045 && S.vy > 0) {                 // lands on it and rides it down for a moment
+      if (Math.random() < 0.036 && S.vy > 0) {                 // lands on it and rides it down for a moment
         S.ride = { kind: b.kind, x: b.x, y: b.y, t: 0, dur: 0.6 + Math.random() * 0.5, tilt: b.tilt };
         S.vy = 0.2 * HS; S.vx = 0;
         return;
