@@ -23,7 +23,7 @@ export const FF = {
   CAP: 50_000_000,    // max win 5.000× base bet
 };
 
-// Effects of things in the sky (mb or factors).
+// Effects of things in the sky (mb or factors). puff (cloud bounce) changes nothing.
 export const FF_EFFECT = {
   btc: 1000,        // bitcoin: +0.1× bet
   cap: 500,         // +0.05× bet
@@ -43,7 +43,10 @@ export const FF_ZONES = {
 
 // Probability of each encounter per slot.
 const SLOT_P = {
-  normal: [['btc', 0.10], ['cap', 0.20], ['flip', 0.05], ['storm', 0.045], ['cloud', 0.026], ['hole', 0.006]],
+  // cloud = he gets stuck (round ends), puff = a cloud he bounces off. About 1 in 5
+  // clouds he touches holds him. The puff takes its share from "nothing happens",
+  // so all other chances (and the payout rate) stay exactly the same.
+  normal: [['btc', 0.10], ['cap', 0.20], ['flip', 0.05], ['storm', 0.045], ['cloud', 0.026], ['hole', 0.006], ['puff', 0.10]],
   chaos: [['btc', 0.12], ['satellite', 0.22], ['cap', 0.05], ['flip', 0.05], ['storm', 0.04], ['hole', 0.012]],
 };
 // Probability of each landing zone (the rest is grass). Tuned so that every
@@ -111,6 +114,7 @@ export function generateFall(seed, modeId) {
       return out;
     }
     if (type === 'storm') c = Math.floor(c / 2);
+    else if (type === 'puff') { /* a cloud he bounces off: no money */ }
     else if (type === 'hole') { ev.k100 = holeK100(r()); c = Math.min(FF.CAP, Math.floor((c * ev.k100) / 100)); }
     else c = Math.min(FF.CAP, c + FF_EFFECT[type]);
     if (type === 'flip') ev.dir = r() < 0.5 ? 1 : -1;

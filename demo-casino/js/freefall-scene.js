@@ -814,7 +814,7 @@ export function createFreefallScene(canvas) {
     }
     bumps(dt, ev);
     if (ev) {
-      const reach = ev.type === 'cloud' ? S.y + FEET >= catchTop(ev, S.evI)
+      const reach = ev.type === 'cloud' || ev.type === 'puff' ? S.y + FEET >= catchTop(ev, S.evI)
         : ev.type === 'storm' ? S.y >= ev.y - spriteH(STORM_IMGS, S.evI, STORM_W) * 0.2 : S.y >= ev.y;
       if (reach) { hit(ev, S.evI); S.evI++; }
     } else if (S.y + FEET >= f.end.y) {
@@ -935,6 +935,18 @@ export function createFreefallScene(canvas) {
       S.holeTo = ev.c; S.holeK = ev.k100; S.holeShown = 100; S.holePop = 0;
       S.hin = { x: S.x, y: S.y }; S.hx = x; S.hy = y;
       setPhase('hole-in');
+    } else if (ev.type === 'puff') {
+      // springs off the cloud: thrown up and to the side, the cloud gets squashed and pushed away
+      const off = clamp((S.x - x) / 70, -1, 1);
+      const dir = Math.abs(off) > 0.1 ? Math.sign(off) : (Math.random() < 0.5 ? -1 : 1);
+      S.y = catchTop(ev, i) - FEET;
+      S.vy = -(0.9 + Math.random() * 0.7) * HS * clamp(S.vy / (2.5 * HS), 0.6, 1.2);
+      S.vx = 0.4 * S.vx + dir * (0.9 + Math.random() * 0.7) * HS;
+      S.vr += dir * (4 + Math.random() * 5);
+      knock(dir, 0.9);
+      ev.sq = 1; ev.push = -dir;
+      burst(S.x, S.y + FEET, 8, 'puff', ['#ffffff', '#e6efff'], 120, 10);
+      sfx.pin(0.3);
     } else if (ev.type === 'cloud') {
       S.used.delete(i);
       S.cloudX = x; S.cloudY = y; S.cloudTop = catchTop(ev, i); S.mb = ev.c; S.bounces = 0;
@@ -1146,6 +1158,11 @@ export function createFreefallScene(canvas) {
         if (ev.y < y0 || ev.y > y1) continue;
         const used = S.used.has(i);
         if (used && (ev.type === 'btc' || ev.type === 'cap' || ev.type === 'satellite' || ev.type === 'flip')) continue;
+        if (ev.type === 'puff') {
+          if (ev.sq) { ev.sq = Math.max(0, ev.sq - 0.05); ev.hx = (ev.hx ?? evX(ev)) + ev.push * 1.2; }
+          c.save(); c.translate(evX(ev), ev.y); cloud(c, 0, 0, CATCH_W, { idx: i, squash: ev.sq ? Math.sin(ev.sq * Math.PI) * 0.9 : 0 }); c.restore();
+          continue;
+        }
         c.save(); c.translate(evX(ev), ev.y);
         if (ev.type === 'btc') drawBtc(c, clock + i);
         else if (ev.type === 'cap') drawCap(c, clock + i);
