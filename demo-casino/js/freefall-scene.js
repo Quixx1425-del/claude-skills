@@ -494,7 +494,25 @@ function sign(c, x, y, txt, col) {
   rr(c, x - w / 2, y - 12, w, 24, 7); ink(c, '#2a2836', 2.2);
   c.fillStyle = col; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(txt, x, y + 1);
 }
+// Ground picture made by the player (img/ground.webp): hills and a meadow,
+// 1100 px wide, the grass starts 123 px below its top edge.
+const GROUND_IMG = loadImg('/img/ground.webp');
+const GROUND_LINE = 123, GROUND_X = -150;
 function drawGround(c, t, S) {
+  if (ready(GROUND_IMG)) {
+    const w = GROUND_IMG.naturalWidth, h = GROUND_IMG.naturalHeight;
+    c.fillStyle = '#5d9236'; c.fillRect(-SKY_PAD - 400, G + h - GROUND_LINE - 2, W_WORLD + 2 * SKY_PAD + 800, 900);
+    // the picture, repeated mirrored to the sides for very wide screens
+    for (const k of [-1, 0, 1]) {
+      c.save(); c.translate(GROUND_X + k * w, G - GROUND_LINE);
+      if (k) { c.translate(w, 0); c.scale(-1, 1); }
+      c.drawImage(GROUND_IMG, 0, 0, w, h);
+      c.restore();
+    }
+  } else drawGroundDrawn(c);
+  drawZones(c, t, S);
+}
+function drawGroundDrawn(c) {
   // hills and skyline far away (flat, no outline)
   c.beginPath(); c.moveTo(-400, G);
   for (let x = -400; x <= W_WORLD + 400; x += 40) c.lineTo(x, G - 120 - Math.sin(x / 130) * 40 - Math.sin(x / 57) * 12);
@@ -516,6 +534,8 @@ function drawGround(c, t, S) {
   c.fillStyle = '#6cb849';
   for (let x = -400; x < W_WORLD + 400; x += 70) c.fillRect(x, G + 4, 35, 640);
   c.strokeStyle = OUT; c.lineWidth = 3; c.beginPath(); c.moveTo(-400, G); c.lineTo(W_WORLD + 400, G); c.stroke();
+}
+function drawZones(c, t, S) {
   // golden trampoline
   {
     const x = ZONE_X.tramp, y = G - 40, sag = (S.trampSag || 0) * 16;
