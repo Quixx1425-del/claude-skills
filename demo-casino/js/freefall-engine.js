@@ -26,7 +26,7 @@ export const FF = {
 // Effects of things in the sky (mb or factors).
 export const FF_EFFECT = {
   coin: 20000,      // +2× bet
-  balloon: 2000,    // +0.2× bet
+  cap: 2000,        // +0.2× bet
   satellite: 2000,  // +0.2× bet (chaos only, replaces clouds)
   flip: 1000,       // +0.1× bet
   // storm: counter halved, hole: counter × 1.00–11.00, cloud: he gets stuck, round ends
@@ -43,7 +43,7 @@ export const FF_ZONES = {
 
 // Probability of each encounter per slot.
 const SLOT_P = {
-  normal: [['coin', 0.022], ['balloon', 0.10], ['flip', 0.10], ['storm', 0.08], ['cloud', 0.05], ['hole', 0.005]],
+  normal: [['coin', 0.022], ['cap', 0.10], ['flip', 0.10], ['storm', 0.08], ['cloud', 0.05], ['hole', 0.005]],
   chaos: [['coin', 0.05], ['satellite', 0.16], ['flip', 0.12], ['storm', 0.07], ['hole', 0.02]],
 };
 // Probability of each landing zone (the rest is grass). Tuned so that every

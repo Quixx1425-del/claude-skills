@@ -4,65 +4,73 @@
 import { FF_MODES, ffEndLabel } from '../freefall-engine.js';
 import { createFreefallScene } from '../freefall-scene.js';
 import { fmtMult } from '../plinko-engine.js';
-import { MIN_BET, MAX_BET, GameError } from '../account.js';
-import { h, $, $$, fmtMoney, fmtSigned, parseMoney, centsToInput, toast, dialog } from '../ui.js';
+import { MAX_BET, GameError } from '../account.js';
+import { h, $, fmtMoney, fmtSigned, toast, dialog } from '../ui.js';
 import { sfx } from '../sound.js';
 
-const AUTO_COUNTS = [0, 10, 25, 50, 100];
+const AUTO_COUNTS = [10, 25, 50, 100];
+// Bet steps for the − / + buttons (cents).
+const BETS = [10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000, 50000, 100000];
+const clampIdx = (i) => Math.max(0, Math.min(BETS.length - 1, i));
+const nearestBet = (c) => BETS.reduce((best, b, i) => (Math.abs(b - c) < Math.abs(BETS[best] - c) ? i : best), 0);
 
 export function renderFreefall(app) {
   const acc = app.account;
   const el = h(`<section class="ff-view" aria-label="Freifall">
-    <div class="game-layout">
-      <aside class="controls">
-        <div class="field">
-          <div class="label-row"><label for="f-bet">Einsatz</label><span class="muted" id="f-bet-hint"></span></div>
-          <div class="bet-row">
-            <div class="wrap"><span>$</span><input class="input" id="f-bet" inputmode="decimal" autocomplete="off" spellcheck="false"></div>
-            <button type="button" class="btn" data-bet="half" aria-label="Einsatz halbieren">½</button>
-            <button type="button" class="btn" data-bet="double" aria-label="Einsatz verdoppeln">2×</button>
+    <div class="ff-game">
+      <div class="ff-stage">
+        <canvas aria-label="Freifall-Spielszene" role="img"></canvas>
+        <span class="ff-mode" id="f-label"></span>
+        <div class="ff-menu" id="f-bonus-menu" hidden>
+          <div class="ff-menu-head"><b>Bonus</b><button type="button" class="ff-x" data-close aria-label="Schließen">×</button></div>
+          <div class="ff-card">
+            <div><b>Ante-Wette</b><p>Unfall-Chance sinkt auf <b>0 %</b>. Jeder Sprung kostet 2× Einsatz (<span id="f-ante-cost"></span>).</p></div>
+            <button type="button" class="ff-pill" id="f-ante" aria-pressed="false">Aktivieren</button>
           </div>
-          <div class="quick">
-            <button type="button" data-q="100">1 $</button><button type="button" data-q="1000">10 $</button>
-            <button type="button" data-q="10000">100 $</button><button type="button" data-q="max">Max</button>
+          <div class="ff-card chaos">
+            <div><b>Chaos-Modus</b><p>Satelliten statt Wolken: Er landet immer. Mehr Schwarze Löcher, Münzen und große Landezonen. Ein Sprung für 100× Einsatz.</p></div>
+            <button type="button" class="ff-pill buy" id="f-chaos">Kaufen <span id="f-chaos-cost"></span></button>
           </div>
-          <div class="err-text" id="f-bet-err" aria-live="polite"></div>
         </div>
-        <div class="ff-opt">
-          <div><b>Ante-Wette</b><small>Kostet 2× Einsatz. Unfall-Chance sinkt auf 0 %.</small></div>
-          <label class="switch"><input type="checkbox" id="f-ante" aria-label="Ante-Wette"><span></span></label>
-        </div>
-        <button type="button" class="btn primary big send" id="f-jump">Springen</button>
-        <button type="button" class="btn ff-chaos" id="f-chaos">Chaos-Modus kaufen <b id="f-chaos-cost"></b></button>
-        <div class="ff-row">
-          <div class="ff-opt slim"><div><b>Turbo</b></div><label class="switch"><input type="checkbox" id="f-turbo" aria-label="Turbo"><span></span></label></div>
-          <div class="field"><label for="f-auto" class="sr">Autoplay</label>
-            <select class="input" id="f-auto">${AUTO_COUNTS.map((n) => `<option value="${n}">${n ? `Auto: ${n} Sprünge` : 'Autoplay aus'}</option>`).join('')}</select></div>
-        </div>
-        <div class="auto-status" id="f-status" aria-live="polite"></div>
-        <div class="kv"><span>Kosten pro Sprung</span><b class="money" id="f-cost">—</b></div>
-        <div class="kv"><span>Unfall-Chance</span><b id="f-risk">—</b></div>
-        <div class="kv"><span>Auszahlungsquote</span><b>96 %</b></div>
-        <div class="kv"><span>Höchstgewinn</span><b>5.000× Einsatz</b></div>
-      </aside>
-      <div class="board">
-        <div class="board-top"><span class="pill" id="f-label">Normal</span><span class="pill" style="color:var(--gold)">Demo-Geld</span></div>
-        <div class="board-stage ff-stage"><canvas aria-label="Freifall-Spielszene" role="img"></canvas></div>
-        <div class="result-bar" aria-live="polite">
-          <div><div class="k">Kosten</div><div class="v" id="fr-cost">—</div></div>
-          <div><div class="k">Ende</div><div class="v" id="fr-end">—</div></div>
-          <div><div class="k">Gewinn</div><div class="v" id="fr-pay">—</div></div>
-          <div><div class="k">Multiplikator</div><div class="v" id="fr-mult">—</div></div>
-          <div><div class="k">Gewinn / Verlust</div><div class="v" id="fr-net">—</div></div>
+        <div class="ff-menu" id="f-auto-menu" hidden>
+          <div class="ff-menu-head"><b>Autoplay</b><button type="button" class="ff-x" data-close aria-label="Schließen">×</button></div>
+          <p class="muted">So oft springt er automatisch hintereinander. Du kannst jederzeit stoppen.</p>
+          <div class="ff-autos">${AUTO_COUNTS.filter(Boolean).map((n) => `<button type="button" class="ff-pill" data-auto="${n}">${n}</button>`).join('')}</div>
         </div>
       </div>
+      <div class="ff-bar">
+        <div class="ff-bal"><span>Guthaben</span><b class="money" id="f-bal"></b></div>
+        <div class="ff-betbox">
+          <button type="button" class="ff-round" id="f-minus" aria-label="Einsatz verringern">−</button>
+          <div class="ff-betv"><span>Einsatz</span><b class="money" id="f-betv"></b></div>
+          <button type="button" class="ff-round" id="f-plus" aria-label="Einsatz erhöhen">+</button>
+        </div>
+        <button type="button" class="ff-bonus" id="f-bonus">Bonus</button>
+        <button type="button" class="ff-ico" id="f-autob" aria-label="Autoplay" aria-pressed="false"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M8.5 16.5 12 7l3.5 9.5M9.8 13.2h4.4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+        <button type="button" class="ff-ico" id="f-turbo" aria-label="Turbo" aria-pressed="false"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M8 8l4 4-4 4M12.5 8l4 4-4 4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+        <button type="button" class="ff-go" id="f-jump">Springen</button>
+      </div>
+    </div>
+    <div class="ff-status" id="f-status" aria-live="polite"></div>
+    <div class="result-bar ff-results" aria-live="polite">
+      <div><div class="k">Kosten</div><div class="v" id="fr-cost">—</div></div>
+      <div><div class="k">Ende</div><div class="v" id="fr-end">—</div></div>
+      <div><div class="k">Gewinn</div><div class="v" id="fr-pay">—</div></div>
+      <div><div class="k">Multiplikator</div><div class="v" id="fr-mult">—</div></div>
+      <div><div class="k">Gewinn / Verlust</div><div class="v" id="fr-net">—</div></div>
+    </div>
+    <div class="ff-kv">
+      <div class="kv"><span>Kosten pro Sprung</span><b class="money" id="f-cost">—</b></div>
+      <div class="kv"><span>Unfall-Chance</span><b id="f-risk">—</b></div>
+      <div class="kv"><span>Auszahlungsquote</span><b>96 %</b></div>
+      <div class="kv"><span>Höchstgewinn</span><b>5.000× Einsatz</b></div>
     </div>
     <div class="info"><details><summary>Spielregeln &amp; Auszahlungen</summary><div class="body">
       <p>Wähle deinen Einsatz und drück auf <b>Springen</b>. Der Stuntman steht in der Flugzeugtür. Mit <b>50 % Wahrscheinlichkeit passiert ein Unfall</b> (er wird ins Triebwerk gesaugt oder von einem Vogel geschnappt), dann ist der Einsatz verloren. Sonst springt er, und ein <b>Zähler unter ihm steigt</b>, solange er fällt (+0,02× Einsatz pro 100 m).</p>
       <h3>Im Fall</h3>
       <div class="ptable"><table>
         <tr><th>Goldmünze</th><td>+2× Einsatz</td></tr>
-        <tr><th>Ballon</th><td>+0,2× Einsatz</td></tr>
+        <tr><th>GEIL-Cap</th><td>+0,2× Einsatz</td></tr>
         <tr><th>Salto</th><td>+0,1× Einsatz</td></tr>
         <tr><th>Gewitterwolke</th><td>Zähler wird halbiert</td></tr>
         <tr><th>Schwarzes Loch</th><td>Zähler × 1,00 bis 11,00</td></tr>
@@ -87,43 +95,50 @@ export function renderFreefall(app) {
     return { el, destroy() {} };
   }
 
-  const betIn = $('#f-bet', el), anteIn = $('#f-ante', el), turboIn = $('#f-turbo', el), autoIn = $('#f-auto', el);
-  const jumpBtn = $('#f-jump', el), chaosBtn = $('#f-chaos', el), status = $('#f-status', el);
+  const jumpBtn = $('#f-jump', el), status = $('#f-status', el);
+  const anteBtn = $('#f-ante', el), turboBtn = $('#f-turbo', el), autoBtn = $('#f-autob', el);
+  const bonusMenu = $('#f-bonus-menu', el), autoMenu = $('#f-auto-menu', el);
   const scene = createFreefallScene($('canvas', el));
   const s = acc.state.settings;
-  betIn.value = centsToInput(Math.max(MIN_BET, s.bet || 100));
-  anteIn.checked = !!s.ffAnte;
-  turboIn.checked = !!s.ffTurbo || !!s.reduceMotion;
+  let betIdx = nearestBet(s.bet || 100);
+  let ante = !!s.ffAnte;
+  let turbo = !!s.ffTurbo || !!s.reduceMotion;
   let busy = false;
-  let auto = null; // { left, done }
+  let auto = null; // { left }
   let alive = true;
 
-  const bet = () => parseMoney(betIn.value);
-  const mode = () => (anteIn.checked ? 'ante' : 'base');
+  const bet = () => BETS[betIdx];
+  const mode = () => (ante ? 'ante' : 'base');
   function betError(b, m = mode()) {
-    if (!Number.isFinite(b)) return 'Bitte einen gültigen Betrag eingeben.';
-    if (b < MIN_BET) return 'Mindesteinsatz: 0,10 $';
     if (b * FF_MODES[m].cost > MAX_BET) return 'Höchsteinsatz: 1.000.000 $ pro Sprung';
     if (b * FF_MODES[m].cost > acc.shownBalance) return 'Nicht genug Guthaben.';
     return '';
   }
+  function menu(which) {
+    bonusMenu.hidden = which !== 'bonus';
+    autoMenu.hidden = which !== 'auto';
+  }
 
   function refresh() {
     const b = bet(), m = mode();
-    const ok = Number.isFinite(b) && b > 0;
-    const e = busy ? '' : ok ? betError(b) : (betIn.value.trim() ? 'Bitte einen gültigen Betrag eingeben.' : '');
-    $('#f-bet-err', el).textContent = e;
-    betIn.classList.toggle('err', !!e);
-    $('#f-bet-hint', el).textContent = `Guthaben ${fmtMoney(acc.shownBalance)}`;
-    $('#f-cost', el).textContent = ok ? fmtMoney(b * FF_MODES[m].cost) : '—';
+    $('#f-bal', el).textContent = fmtMoney(acc.shownBalance);
+    $('#f-betv', el).textContent = fmtMoney(b * FF_MODES[m].cost);
+    $('#f-cost', el).textContent = fmtMoney(b * FF_MODES[m].cost);
     $('#f-risk', el).textContent = m === 'ante' ? '0 %' : '50 %';
-    $('#f-chaos-cost', el).textContent = ok ? fmtMoney(b * FF_MODES.chaos.cost) : '100×';
-    $('#f-label', el).textContent = m === 'ante' ? 'Ante-Wette aktiv · kein Unfall' : 'Normal · 50 % Unfall-Chance';
-    jumpBtn.innerHTML = auto ? 'Autoplay stoppen' : `Springen <small class="ff-cost">${ok ? fmtMoney(b * FF_MODES[m].cost) : ''}</small>`;
-    jumpBtn.disabled = busy && !auto;
+    $('#f-ante-cost', el).textContent = fmtMoney(b * FF_MODES.ante.cost);
+    $('#f-chaos-cost', el).textContent = fmtMoney(b * FF_MODES.chaos.cost);
+    $('#f-label', el).textContent = m === 'ante' ? 'Ante-Wette aktiv · 0 % Unfall' : '50 % Unfall-Chance';
+    anteBtn.textContent = ante ? 'Deaktivieren' : 'Aktivieren';
+    anteBtn.setAttribute('aria-pressed', String(ante));
+    $('.ff-card', el).classList.toggle('on', ante);
+    turboBtn.setAttribute('aria-pressed', String(turbo));
+    autoBtn.setAttribute('aria-pressed', String(!!auto));
+    jumpBtn.textContent = auto ? 'Stopp' : 'Springen';
     jumpBtn.classList.toggle('stop', !!auto);
-    chaosBtn.disabled = busy;
-    $$('[data-bet], .quick button, #f-bet, #f-ante, #f-auto', el).forEach((i) => { i.disabled = busy; });
+    jumpBtn.disabled = busy && !auto;
+    for (const id of ['#f-minus', '#f-plus', '#f-bonus', '#f-autob', '#f-ante', '#f-chaos']) $(id, el).disabled = busy || !!auto;
+    $('#f-minus', el).disabled ||= betIdx === 0;
+    $('#f-plus', el).disabled ||= betIdx === BETS.length - 1;
   }
 
   function showResult(round) {
@@ -137,19 +152,13 @@ export function renderFreefall(app) {
     n.className = 'v ' + (net > 0 ? 'pos' : net < 0 ? 'neg' : '');
     const bar = $('.result-bar', el);
     bar.classList.remove('flash'); void bar.offsetWidth; bar.classList.add('flash');
-    if (round.m >= 1000) {
-      const o = h(`<div class="big-win"><div class="m"></div><div class="p"></div></div>`);
-      o.querySelector('.m').textContent = fmtMult(round.m);
-      o.querySelector('.p').textContent = `${fmtSigned(net)} gewonnen`;
-      $('.ff-stage', el).append(o);
-      setTimeout(() => o.remove(), 2300);
-    }
   }
 
   async function jump(m) {
     const b = bet();
     const e = betError(b, m);
     if (e) { refresh(); toast(e, 'bad'); return false; }
+    menu(null);
     busy = true;
     refresh();
     let res;
@@ -162,7 +171,7 @@ export function renderFreefall(app) {
     }
     if (acc.state.settings.bet !== b) acc.setSetting('bet', b);
     const { round, fall } = res;
-    await scene.play(fall, b, { turbo: turboIn.checked });
+    await scene.play(fall, b, { turbo });
     acc.reveal(round.id);
     if (!alive) return false;
     showResult(round);
@@ -173,6 +182,7 @@ export function renderFreefall(app) {
   }
 
   async function runAuto(n) {
+    menu(null);
     auto = { left: n };
     refresh();
     while (auto && auto.left > 0 && alive) {
@@ -193,16 +203,10 @@ export function renderFreefall(app) {
     if (e) { toast(e, 'bad'); return; }
     const ok = await dialog({
       title: 'Chaos-Modus kaufen?',
-      body: `Ein Sprung für ${fmtMoney(b * FF_MODES.chaos.cost)} (100× Einsatz). Statt Wolken gibt es Satelliten, er landet also immer. Schwarze Löcher, Münzen und die großen Landezonen kommen viel öfter vor.`,
+      body: `Ein Sprung für ${fmtMoney(b * FF_MODES.chaos.cost)} (100× Einsatz). Statt Wolken gibt es Satelliten, er landet also immer.`,
       ok: 'Ja, kaufen', cancel: 'Nein',
     });
     if (ok && !busy) jump('chaos');
-  }
-
-  function setBet(c) {
-    c = Math.max(MIN_BET, Math.min(MAX_BET, Math.round(c)));
-    betIn.value = centsToInput(c);
-    refresh();
   }
 
   el.addEventListener('click', (e) => {
@@ -210,28 +214,28 @@ export function renderFreefall(app) {
     if (!t || t.disabled) return;
     if (t === jumpBtn) {
       if (auto) { auto = null; status.textContent = 'Autoplay wird nach diesem Sprung gestoppt …'; refresh(); return; }
-      const n = +autoIn.value;
-      if (n > 0) runAuto(n); else jump(mode());
-    } else if (t === chaosBtn) buyChaos();
-    else if (t.dataset.bet) {
-      const b = bet();
-      const base = Number.isFinite(b) ? b : MIN_BET;
-      const cost = FF_MODES[mode()].cost;
-      setBet(t.dataset.bet === 'half' ? base / 2 : Math.min(base * 2, Math.max(MIN_BET, Math.floor(acc.shownBalance / cost))));
-    } else if (t.dataset.q) setBet(t.dataset.q === 'max' ? Math.max(MIN_BET, Math.floor(acc.shownBalance / FF_MODES[mode()].cost)) : +t.dataset.q);
+      jump(mode());
+    } else if (t.id === 'f-minus' || t.id === 'f-plus') {
+      betIdx = clampIdx(betIdx + (t.id === 'f-plus' ? 1 : -1));
+      sfx.click(); refresh();
+    } else if (t.id === 'f-bonus') menu(bonusMenu.hidden ? 'bonus' : null);
+    else if (t === autoBtn) menu(autoMenu.hidden ? 'auto' : null);
+    else if (t === turboBtn) { turbo = !turbo; acc.setSetting('ffTurbo', turbo); scene.setTurbo(turbo); refresh(); }
+    else if (t === anteBtn) { ante = !ante; acc.setSetting('ffAnte', ante); refresh(); }
+    else if (t.id === 'f-chaos') { menu(null); buyChaos(); }
+    else if (t.dataset.auto) runAuto(+t.dataset.auto);
+    else if (t.dataset.close !== undefined) menu(null);
   });
-  anteIn.addEventListener('change', () => { acc.setSetting('ffAnte', anteIn.checked); refresh(); });
-  turboIn.addEventListener('change', () => { acc.setSetting('ffTurbo', turboIn.checked); scene.setTurbo(turboIn.checked); });
-  betIn.addEventListener('input', refresh);
-  betIn.addEventListener('blur', () => { const b = bet(); if (Number.isFinite(b) && b > 0) betIn.value = centsToInput(b); });
-  betIn.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); if (!busy) jump(mode()); } });
   const onKey = (e) => {
     if (e.code !== 'Space' || e.target.closest('input, select, textarea, button') || busy || document.querySelector('.overlay')) return;
     e.preventDefault();
     jump(mode());
   };
   document.addEventListener('keydown', onKey);
-  const off = acc.on((type) => { if (type === 'change' && !busy) refresh(); if (type === 'locked') auto = null; });
+  const off = acc.on((type) => {
+    if (type === 'change') { if (busy) $('#f-bal', el).textContent = fmtMoney(acc.shownBalance); else refresh(); }
+    if (type === 'locked') auto = null;
+  });
   refresh();
 
   return {
