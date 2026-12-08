@@ -45,7 +45,9 @@ async function boot() {
       root.innerHTML = `<div class="boot"><div class="dialog"><h2>Konto nicht erreichbar</h2><p>Dein Konto konnte gerade nicht geladen werden. Bitte versuche es gleich noch einmal.</p><div class="row"><button class="btn primary" onclick="location.reload()">Erneut versuchen</button></div></div></div>`;
       return;
     }
-    if (state) start(state); else renderAuth('cloud');
+    if (state) start(state);
+    else if (LocalStore.available() && new LocalStore().session()) startLocal(); // a guest who already plays in this browser
+    else renderAuth('cloud');
   } else startLocal();
 }
 
@@ -62,7 +64,8 @@ function startLocal() {
 }
 
 // ---------------------------------------------------------------- auth
-function renderAuth(kind) {
+const GUEST_NOTE = 'Über diesen geteilten Link kann dein Spielstand nicht im Claude-Konto gespeichert werden. Er wird stattdessen in diesem Browser gespeichert, geschützt mit deinem Passwort.';
+function renderAuth(kind, notice = '') {
   const cloud = kind === 'cloud';
   const login = kind === 'login';
   root.innerHTML = '';
@@ -74,6 +77,7 @@ function renderAuth(kind) {
     </section>
     <section class="auth-form">
       <form novalidate>
+        ${notice ? `<div class="gift" style="background:rgba(143,240,255,.08);border-color:rgba(143,240,255,.3)"><div class="note" style="color:var(--ink-2)">${esc(notice)}</div></div>` : ''}
         <div><h2 style="font-size:26px">${login ? 'Willkommen zurück' : 'Konto erstellen'}</h2>
         <p class="muted" style="margin-top:6px">${cloud ? 'Dein Konto wird mit deinem Claude-Login verknüpft. Guthaben, Bonus-Timer und Verlauf sind auf allen deinen Geräten gleich.' : login ? 'Melde dich mit deinem lokalen Konto an.' : 'Lokales Konto: Daten bleiben in diesem Browser gespeichert.'}</p></div>
         ${login ? '' : `<div class="gift">${ICON.gift}<div><b>1.000 $ Startguthaben</b><div class="note">plus jede Stunde 1.000 $ Bonus, nur virtuelles Geld</div></div></div>`}
@@ -89,7 +93,7 @@ function renderAuth(kind) {
   const stopDecor = decorBoard($('canvas', el), 'high');
   const form = $('form', el);
   const err = $('[data-err]', el);
-  $('[data-switch]', el)?.addEventListener('click', () => { stopDecor(); renderAuth(login ? 'register' : 'login'); });
+  $('[data-switch]', el)?.addEventListener('click', () => { stopDecor(); renderAuth(login ? 'register' : 'login', notice); });
   $('#a-name', el).focus();
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -105,7 +109,21 @@ function renderAuth(kind) {
         // Never overwrite an account that already exists (e.g. created on another device meanwhile).
         const existing = await app.store.load();
         const state = existing || newAccountState(name, Date.now());
-        if (!existing) await app.store.save(state);
+        if (!existing) {
+          try {
+            await app.store.save(state);
+          } catch (we) {
+            // Visitors who may only view this page (e.g. opened through a shared link)
+            // cannot save to the Claude account store: keep their game in this browser.
+            if (we && ['invalid_argument', 'not_granted', 'revoked', 'capability_disabled', 'capability_removed'].includes(we.code) && LocalStore.available()) {
+              app.store = new LocalStore();
+              stopDecor();
+              renderAuth('register', GUEST_NOTE);
+              return;
+            }
+            throw we;
+          }
+        }
         stopDecor(); start(state, !existing);
       } else if (login) {
         const raw = app.store.getRaw(name);
