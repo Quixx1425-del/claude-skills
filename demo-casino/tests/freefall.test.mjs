@@ -1,7 +1,7 @@
 // Run: node --test tests/freefall.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { generateFall, counterAt, ffPay, FF, FF_MODES, ZONE_P, FF_ZONES } from '../js/freefall-engine.js';
+import { generateFall, counterAt, ffPay, ffCost, FF, FF_MODES, FF_EFFECT, ZONE_P, FF_ZONES } from '../js/freefall-engine.js';
 
 const seeds = (n, s = 12345) => Array.from({ length: n }, (_, i) => (Math.imul(i + s, 2654435761) >>> 0));
 
@@ -9,10 +9,10 @@ test('same seed gives the same fall', () => {
   for (const m of Object.keys(FF_MODES)) assert.deepEqual(generateFall(987654, m), generateFall(987654, m));
 });
 
-test('base mode: about 50 % accidents, ante and chaos: none', () => {
+test('base mode: about 33 % accidents, ante and chaos: none', () => {
   let acc = 0;
   for (const s of seeds(20000)) if (generateFall(s, 'base').accident) acc++;
-  assert.ok(Math.abs(acc / 20000 - 0.5) < 0.015, `accident rate ${acc / 20000}`);
+  assert.ok(Math.abs(acc / 20000 - 1 / 3) < 0.015, `accident rate ${acc / 20000}`);
   for (const s of seeds(3000)) {
     assert.equal(generateFall(s, 'ante').accident, null);
     const f = generateFall(s, 'chaos');
@@ -42,11 +42,17 @@ test('event effects', () => {
     for (const ev of f.events) {
       const before = Math.min(FF.CAP, prevC + (ev.y - prevY) * FF.GAIN);
       if (ev.type === 'storm') assert.equal(ev.c, Math.floor(before / 2));
-      if (ev.type === 'coin') assert.equal(ev.c, Math.min(FF.CAP, before + 20000));
+      if (FF_EFFECT[ev.type]) assert.equal(ev.c, Math.min(FF.CAP, before + FF_EFFECT[ev.type]));
       if (ev.type === 'hole') { assert.ok(ev.k100 >= 100 && ev.k100 <= 1100); assert.equal(ev.c, Math.min(FF.CAP, Math.floor((before * ev.k100) / 100))); }
       prevY = ev.y; prevC = ev.c;
     }
   }
+});
+
+test('cost per jump', () => {
+  assert.equal(ffCost(100, 'base'), 100);
+  assert.equal(ffCost(100, 'ante'), 150);
+  assert.equal(ffCost(100, 'chaos'), 10000);
 });
 
 test('payout in cents', () => {

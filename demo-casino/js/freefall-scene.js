@@ -4,7 +4,7 @@
 // off caps, satellites, storm clouds and the landing spot. The physics only
 // moves the picture; when and where things happen comes from the server.
 // Art style: flat cartoon, thick dark outlines, one flat shadow tone.
-import { FF, FF_ZONES, rng, counterAt, ffPay } from './freefall-engine.js';
+import { FF, FF_ZONES, FF_EFFECT, rng, counterAt, ffPay } from './freefall-engine.js';
 import { fmtMoney } from './ui.js';
 import { sfx } from './sound.js';
 
@@ -315,6 +315,16 @@ function drawWing(c, t, shake = 0) {
 }
 
 // ---------------------------------------------------------------- sky objects
+// Bitcoin made by the player (img/btc.png), spinning.
+const BTC_IMG = loadImg('/img/btc.png');
+const BTC_W = 42;
+function drawBtc(c, t) {
+  if (!ready(BTC_IMG)) { drawCoin(c, t); return; }
+  const s = Math.max(0.18, Math.abs(Math.cos(t * 2.6)));
+  c.save(); c.scale(s, 1);
+  c.drawImage(BTC_IMG, -BTC_W / 2, -BTC_W / 2, BTC_W, BTC_W);
+  c.restore();
+}
 function drawCoin(c, t) {
   const s = Math.max(0.16, Math.abs(Math.cos(t * 2.6)));
   c.beginPath(); c.ellipse(0, 0, 21 * s, 21, 0, 0, 7); ink(c, '#e3a21f', 3);
@@ -619,7 +629,7 @@ export function createFreefallScene(canvas) {
     for (let i = 0; i < Math.round(260 * DEPTH_K * 2.1); i++) {
       const y = 380 + r() * (G - 1400), x = -SKY_PAD - 120 + r() * (W_WORLD + 2 * SKY_PAD + 240);
       const k = r();
-      const kind = chaos ? (k < 0.55 ? 'sat' : k < 0.8 ? 'cap' : 'star') : (k < 0.6 ? 'cloud' : 'cap');
+      const kind = chaos ? (k < 0.5 ? 'sat' : k < 0.65 ? 'btc' : k < 0.8 ? 'cap' : 'star') : (k < 0.6 ? 'cloud' : k < 0.8 ? 'cap' : 'btc');
       const w = kind === 'cloud' ? 120 + r() * 80 : 0;
       if (!free(x, y, kind === 'cloud' ? 150 : 110)) continue;
       if (S.decor.some((d) => d.z === 1 && Math.abs(d.y - y) < 95 && Math.abs(d.x - x) < (w || 80) * 0.8 + 50)) continue;
@@ -821,7 +831,17 @@ export function createFreefallScene(canvas) {
   // Between the server's events he also bumps into caps / satellites floating
   // in the sky, as often as in the reference (every 0.73 s on average). These
   // bumps only move him; they never change the counter.
+  // Sometimes (~5 %) he lands on a cap / satellite he hit and rides it down for a moment.
+  function maybeRide(kind, x, y) {
+    if (Math.random() >= 0.05 || S.phase !== 'fall') return;
+    S.fx.pop();                                   // the thing doesn't fly away, he stands on it
+    S.ride = { kind, x, y: S.y + FEET + 24, t: 0, dur: 0.6 + Math.random() * 0.5, tilt: (Math.random() - 0.5) * 0.5 };
+    S.vy = 0.2 * HS; S.vx = 0; S.flipT = 1;
+    knock(S.x >= x ? 1 : -1, 0.7);
+  }
+  const EXTRA_BUMPS = false;   // every contact pays now (server events), so no neutral bumps
   function bumps(dt, ev) {
+    if (!EXTRA_BUMPS) return;
     const f = S.fall;
     const b = S.bump;
     if (!b && S.ft >= S.nextBump) {
@@ -880,25 +900,29 @@ export function createFreefallScene(canvas) {
     const x = evX(ev), y = ev.y;
     ev.hx = x;
     const sd = side(x);
-    if (ev.type === 'coin') {
-      S.fx.push({ kind: 'coin', x, y, vx: 0, vy: -240, t: 0 });
-      burst(x, y, 16, 'spark', ['#ffd23f', '#fff1b8', '#ffffff'], 240);
-      label('+2× EINSATZ', 'gold', 22); S.mb = ev.c; S.pulse = 1; sfx.pin(1);
+    const plus = FF_EFFECT[ev.type] ? '+' + fmtMoney(ffPay(S.bet, FF_EFFECT[ev.type])) : '';
+    if (ev.type === 'btc') {
+      // collected: he flies on, the coin flies up and fades
+      S.fx.push({ kind: 'btc', x, y, vx: 0, vy: -240, t: 0 });
+      burst(x, y, 14, 'spark', ['#ffd23f', '#fff1b8', '#ffffff'], 220);
+      label(plus, 'gold', 21); S.mb = ev.c; S.pulse = 1; sfx.pin(1);
     } else if (ev.type === 'cap') {
       S.vy = hitVy(S.vy); S.vx = 0.95 * S.vx + sd * hitVx(); S.vr += sd * 9; knock(-sd);
       S.fx.push({ kind: 'cap', x, y, vx: -sd * 220, vy: -200, rot: 0, vr: -sd * 7, t: 0 });
       burst(x, y, 10, 'spark', ['#ffffff', '#9fb8ff'], 220);
-      label('MEGA! +0,2×', '#ffffff'); S.mb = ev.c; S.pulse = 1; sfx.pin(0.6);
+      label(plus, '#ffffff', 19); S.mb = ev.c; S.pulse = 1; sfx.pin(0.6);
+      maybeRide('cap', x, y);
     } else if (ev.type === 'satellite') {
       S.vy = hitVy(S.vy); S.vx = 0.95 * S.vx + sd * hitVx(); S.vr += sd * 11; knock(-sd);
       S.fx.push({ kind: 'sat', x, y, vx: -sd * 260, vy: -160, rot: 0, vr: -sd * 6, t: 0 });
       burst(x, y, 12, 'spark', ['#ffe7a0', '#8ff0ff', '#ffffff'], 240);
-      label('SATELLIT! +0,2×', 'mint'); S.mb = ev.c; S.pulse = 1; sfx.pin(0.7);
+      label(plus, 'mint', 19); S.mb = ev.c; S.pulse = 1; sfx.pin(0.7);
+      maybeRide('sat', x, y);
     } else if (ev.type === 'flip') {
       S.flipT = 0; S.flipDir = ev.dir || 1; S.flipBase = S.rot; S.flipDur = 0.6;
       S.vy = hitVy(S.vy); S.vx = 0.95 * S.vx + sd * hitVx(); knock(-sd, 0.8);
       S.fx.push({ kind: S.fall.mode === 'chaos' ? 'sat' : 'cap', x, y, vx: -sd * 200, vy: -180, rot: 0, vr: -sd * 6, t: 0 });
-      label(ev.dir < 0 ? 'RÜCKWÄRTSSALTO! +0,1×' : 'VORWÄRTSSALTO! +0,1×', 'mint', 17); S.pulse = 0.6;
+      label((ev.dir < 0 ? 'RÜCKWÄRTSSALTO! ' : 'VORWÄRTSSALTO! ') + plus, 'mint', 17); S.mb = ev.c; S.pulse = 0.6;
     } else if (ev.type === 'storm') {
       S.stormX = x; S.vx = 0; S.vy = 0; S.flash = 1; S.shake = 0.5;
       S.mb = ev.c; S.pulse = 1;
@@ -1084,7 +1108,7 @@ export function createFreefallScene(canvas) {
     S.parts = S.parts.filter((p) => p.life > 0);
     for (const l of S.labels) { l.life -= sdt; if (!l.follow) l.y -= 34 * sdt; }
     S.labels = S.labels.filter((l) => l.life > 0);
-    for (const o of S.fx) { o.t += sdt; o.x += (o.vx || 0) * sdt; o.y += o.vy * sdt; o.vy += (o.kind === 'coin' ? 0 : 420) * sdt; if (o.vr) o.rot += o.vr * sdt; }
+    for (const o of S.fx) { o.t += sdt; o.x += (o.vx || 0) * sdt; o.y += o.vy * sdt; o.vy += (o.kind === 'btc' ? 0 : 420) * sdt; if (o.vr) o.rot += o.vr * sdt; }
     S.fx = S.fx.filter((o) => o.t < 1.4);
     S.shake = Math.max(0, S.shake - sdt);
     S.flash = Math.max(0, S.flash - sdt * 2.5);
@@ -1121,9 +1145,9 @@ export function createFreefallScene(canvas) {
         const ev = evs[i];
         if (ev.y < y0 || ev.y > y1) continue;
         const used = S.used.has(i);
-        if (used && (ev.type === 'coin' || ev.type === 'cap' || ev.type === 'satellite' || ev.type === 'flip')) continue;
+        if (used && (ev.type === 'btc' || ev.type === 'cap' || ev.type === 'satellite' || ev.type === 'flip')) continue;
         c.save(); c.translate(evX(ev), ev.y);
-        if (ev.type === 'coin') drawCoin(c, clock + i);
+        if (ev.type === 'btc') drawBtc(c, clock + i);
         else if (ev.type === 'cap') drawCap(c, clock + i);
         else if (ev.type === 'flip') { if (S.fall.mode === 'chaos') drawSatellite(c, clock + i); else drawCap(c, clock + i, 0.3); }
         else if (ev.type === 'satellite') drawSatellite(c, clock + i);
@@ -1142,7 +1166,7 @@ export function createFreefallScene(canvas) {
     }
     for (const o of S.fx) {
       c.save(); c.globalAlpha = clamp(1.4 - o.t, 0, 1); c.translate(o.x, o.y);
-      if (o.kind === 'coin') { c.scale(1 + o.t * 0.6, 1 + o.t * 0.6); drawCoin(c, clock * 4); }
+      if (o.kind === 'btc') { c.scale(1 + o.t * 0.6, 1 + o.t * 0.6); drawBtc(c, clock * 4); }
       if (o.kind === 'sat') drawSatellite(c, clock, o.rot);
       if (o.kind === 'cap') drawCap(c, clock, o.rot);
       c.restore();
@@ -1187,6 +1211,7 @@ export function createFreefallScene(canvas) {
     c.save(); c.translate(sx, sy); c.scale(scale, scale);
     if (d.kind === 'cloud') cloud(c, 0, 0, d.w, d.z < 1 ? { alpha: 0.5, idx: d.idx, line: '#8fb3c8', lw: 1.4, shade: '#e6eef3' } : { idx: d.idx });
     else if (d.kind === 'cap') drawCap(c, clock + d.ph, d.tilt);
+    else if (d.kind === 'btc') drawBtc(c, clock + d.ph);
     else if (d.kind === 'bird') { c.scale(0.5, 0.5); drawBird(c, clock + d.ph, d.vx < 0); }
     else if (d.kind === 'sat') drawSatellite(c, clock + d.ph, d.tilt);
     else { const tw = 0.5 + 0.5 * Math.sin(clock * 3 + d.ph); c.fillStyle = `rgba(255,255,255,${0.3 + tw * 0.6})`; c.beginPath(); c.arc(0, 0, d.z < 1 ? 1.6 : 2.4, 0, 7); c.fill(); }

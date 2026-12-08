@@ -5,7 +5,7 @@
 import { STATIC } from './static.gen.js';
 import { RISKS, buildBoard, simulateDrop, payoutFor } from '../../js/plinko-engine.js';
 import { MINES_TILES, MINES_MIN, MINES_MAX, minesM100, safeTiles } from '../../js/mines-engine.js';
-import { FF_MODES, generateFall, ffPay } from '../../js/freefall-engine.js';
+import { FF_MODES, generateFall, ffPay, ffCost } from '../../js/freefall-engine.js';
 import {
   START_BALANCE, BONUS_AMOUNT, BONUS_INTERVAL, HISTORY_CAP, MIN_BET, MAX_BET, NAME_RE, newAccountState,
 } from '../../js/account.js';
@@ -281,12 +281,12 @@ async function freefall(env, req, me) {
   const M = FF_MODES[mode];
   if (!M || !Object.hasOwn(FF_MODES, mode)) return fail(400, 'mode', 'Unbekannter Modus');
   if (!Number.isInteger(bet) || bet < MIN_BET) return fail(400, 'min', 'Mindesteinsatz: 0,10 $');
-  const cost = bet * M.cost;
+  const cost = ffCost(bet, mode);
   if (cost > MAX_BET) return fail(400, 'max', 'Höchsteinsatz: 1.000.000 $');
   const seed = crypto.getRandomValues(new Uint32Array(1))[0];
   const fall = generateFall(seed, mode);
   const pay = ffPay(bet, fall.end.mb);
-  const m = Math.floor(fall.end.mb / M.cost / 100); // multiplier on the cost, in hundredths
+  const m = Math.floor((pay * 100) / cost); // multiplier on the cost, in hundredths
   const r = await mutate(env, me.id, (f) => {
     if (cost > f.balance) return { error: fail(400, 'funds', 'Nicht genug Guthaben für diesen Einsatz.') };
     f.balance = f.balance - cost + pay;

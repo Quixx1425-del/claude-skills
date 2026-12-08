@@ -1,7 +1,7 @@
 // Freifall: jump out of the plane, the counter grows while you fall, the
 // landing decides the win. The server decides each jump (POST /api/freefall)
 // and books it at once; the page replays it and shows the win at landing.
-import { FF_MODES, ffEndLabel } from '../freefall-engine.js';
+import { FF_MODES, ffEndLabel, ffCost } from '../freefall-engine.js';
 import { createFreefallScene } from '../freefall-scene.js';
 import { fmtMult } from '../plinko-engine.js';
 import { MAX_BET, GameError } from '../account.js';
@@ -24,11 +24,11 @@ export function renderFreefall(app) {
         <div class="ff-menu" id="f-bonus-menu" hidden>
           <div class="ff-menu-head"><b>Bonus</b><button type="button" class="ff-x" data-close aria-label="Schließen">×</button></div>
           <div class="ff-card">
-            <div><b>Ante-Wette</b><p>Unfall-Chance sinkt auf <b>0 %</b>. Jeder Sprung kostet 2× Einsatz (<span id="f-ante-cost"></span>).</p></div>
+            <div><b>Ante-Wette</b><p>Unfall-Chance sinkt auf <b>0 %</b>. Jeder Sprung kostet 1,5× Einsatz (<span id="f-ante-cost"></span>).</p></div>
             <button type="button" class="ff-pill" id="f-ante" aria-pressed="false">Aktivieren</button>
           </div>
           <div class="ff-card chaos">
-            <div><b>Chaos-Modus</b><p>Satelliten statt Wolken: Er landet immer. Mehr Schwarze Löcher, Münzen und große Landezonen. Ein Sprung für 100× Einsatz.</p></div>
+            <div><b>Chaos-Modus</b><p>Satelliten statt Wolken: Er landet immer. Mehr Schwarze Löcher, Bitcoins und große Landezonen. Ein Sprung für 100× Einsatz.</p></div>
             <button type="button" class="ff-pill buy" id="f-chaos">Kaufen <span id="f-chaos-cost"></span></button>
           </div>
         </div>
@@ -66,12 +66,12 @@ export function renderFreefall(app) {
       <div class="kv"><span>Höchstgewinn</span><b>5.000× Einsatz</b></div>
     </div>
     <div class="info"><details><summary>Spielregeln &amp; Auszahlungen</summary><div class="body">
-      <p>Wähle deinen Einsatz und drück auf <b>Springen</b>. Der Stuntman steht in der Flugzeugtür. Mit <b>50 % Wahrscheinlichkeit passiert ein Unfall</b> (er wird ins Triebwerk gesaugt oder von einem Vogel geschnappt), dann ist der Einsatz verloren. Sonst springt er, und ein <b>Zähler unter ihm steigt</b>, solange er fällt (+0,02× Einsatz pro 100 m).</p>
+      <p>Wähle deinen Einsatz und drück auf <b>Springen</b>. Der Stuntman steht in der Flugzeugtür. Mit <b>33 % Wahrscheinlichkeit passiert ein Unfall</b> (er wird ins Triebwerk gesaugt oder von einem Vogel geschnappt), dann ist der Einsatz verloren. Sonst springt er, und ein <b>Zähler unter ihm steigt</b>, solange er fällt (+0,008× Einsatz pro 100 m).</p>
       <h3>Im Fall</h3>
       <div class="ptable"><table>
-        <tr><th>Goldmünze</th><td>+2× Einsatz</td></tr>
-        <tr><th>Cap</th><td>+0,2× Einsatz</td></tr>
-        <tr><th>Salto</th><td>+0,1× Einsatz</td></tr>
+        <tr><th>Bitcoin</th><td>+0,10× Einsatz (wird eingesammelt)</td></tr>
+        <tr><th>Cap / Satellit</th><td>+0,05× Einsatz (er prallt ab)</td></tr>
+        <tr><th>Salto</th><td>+0,05× Einsatz</td></tr>
         <tr><th>Gewitterwolke</th><td>Zähler wird halbiert</td></tr>
         <tr><th>Schwarzes Loch</th><td>Zähler × 1,00 bis 11,00</td></tr>
         <tr><th>Weiße Wolke</th><td>Er bleibt hängen: der Zähler wird ausgezahlt, die Runde endet</td></tr>
@@ -85,7 +85,7 @@ export function renderFreefall(app) {
         <tr><th>Goldene Kuppel</th><td>5.000× Einsatz (Jackpot)</td></tr>
       </table></div>
       <h3>Bonus-Optionen</h3>
-      <p><b>Ante-Wette:</b> Jeder Sprung kostet 2× Einsatz, dafür gibt es keinen Unfall mehr. <b>Chaos-Modus:</b> Ein Sprung für 100× Einsatz. Statt Wolken gibt es Satelliten (+0,2×), er landet also immer, und Schwarze Löcher, Münzen und die großen Landezonen kommen viel öfter vor. Der Zähler rechnet immer mit deinem Grundeinsatz.</p>
+      <p><b>Ante-Wette:</b> Jeder Sprung kostet 1,5× Einsatz, dafür gibt es keinen Unfall mehr. <b>Chaos-Modus:</b> Ein Sprung für 100× Einsatz. Statt Wolken gibt es Satelliten, er landet also immer, und Schwarze Löcher, Bitcoins und die großen Landezonen kommen viel öfter vor. Der Zähler rechnet immer mit deinem Grundeinsatz.</p>
       <p>Auszahlungsquote in allen Modi 96 %, Höchstgewinn 5.000× Einsatz. Jeder Sprung wird vom Server mit einem kryptografischen Zufallsgenerator entschieden und sofort gebucht. Die Animation zeigt nur das Ergebnis.</p>
     </div></details></div>
   </section>`);
@@ -110,8 +110,8 @@ export function renderFreefall(app) {
   const bet = () => BETS[betIdx];
   const mode = () => (ante ? 'ante' : 'base');
   function betError(b, m = mode()) {
-    if (b * FF_MODES[m].cost > MAX_BET) return 'Höchsteinsatz: 1.000.000 $ pro Sprung';
-    if (b * FF_MODES[m].cost > acc.shownBalance) return 'Nicht genug Guthaben.';
+    if (ffCost(b, m) > MAX_BET) return 'Höchsteinsatz: 1.000.000 $ pro Sprung';
+    if (ffCost(b, m) > acc.shownBalance) return 'Nicht genug Guthaben.';
     return '';
   }
   function menu(which) {
@@ -122,12 +122,12 @@ export function renderFreefall(app) {
   function refresh() {
     const b = bet(), m = mode();
     $('#f-bal', el).textContent = fmtMoney(acc.shownBalance);
-    $('#f-betv', el).textContent = fmtMoney(b * FF_MODES[m].cost);
-    $('#f-cost', el).textContent = fmtMoney(b * FF_MODES[m].cost);
-    $('#f-risk', el).textContent = m === 'ante' ? '0 %' : '50 %';
-    $('#f-ante-cost', el).textContent = fmtMoney(b * FF_MODES.ante.cost);
-    $('#f-chaos-cost', el).textContent = fmtMoney(b * FF_MODES.chaos.cost);
-    $('#f-label', el).textContent = m === 'ante' ? 'Ante-Wette aktiv · 0 % Unfall' : '50 % Unfall-Chance';
+    $('#f-betv', el).textContent = fmtMoney(ffCost(b, m));
+    $('#f-cost', el).textContent = fmtMoney(ffCost(b, m));
+    $('#f-risk', el).textContent = m === 'ante' ? '0 %' : '33 %';
+    $('#f-ante-cost', el).textContent = fmtMoney(ffCost(b, 'ante'));
+    $('#f-chaos-cost', el).textContent = fmtMoney(ffCost(b, 'chaos'));
+    $('#f-label', el).textContent = m === 'ante' ? 'Ante-Wette aktiv · 0 % Unfall' : '33 % Unfall-Chance';
     anteBtn.textContent = ante ? 'Deaktivieren' : 'Aktivieren';
     anteBtn.setAttribute('aria-pressed', String(ante));
     $('.ff-card', el).classList.toggle('on', ante);
@@ -163,7 +163,7 @@ export function renderFreefall(app) {
     refresh();
     let res;
     try {
-      res = await acc.playFreefall(b, m, b * FF_MODES[m].cost);
+      res = await acc.playFreefall(b, m, ffCost(b, m));
     } catch (err) {
       busy = false; refresh();
       toast(err instanceof GameError ? err.message : 'Fehler: ' + err.message, 'bad');
@@ -203,7 +203,7 @@ export function renderFreefall(app) {
     if (e) { toast(e, 'bad'); return; }
     const ok = await dialog({
       title: 'Chaos-Modus kaufen?',
-      body: `Ein Sprung für ${fmtMoney(b * FF_MODES.chaos.cost)} (100× Einsatz). Statt Wolken gibt es Satelliten, er landet also immer.`,
+      body: `Ein Sprung für ${fmtMoney(ffCost(b, 'chaos'))} (100× Einsatz). Statt Wolken gibt es Satelliten, er landet also immer.`,
       ok: 'Ja, kaufen', cancel: 'Nein',
     });
     if (ok && !busy) jump('chaos');

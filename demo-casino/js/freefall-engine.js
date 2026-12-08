@@ -7,8 +7,8 @@
 // Amounts are in "mb": ten-thousandths of the base bet (10000 mb = 1× bet).
 
 export const FF_MODES = {
-  base: { id: 'base', label: 'Normal', cost: 1, accident: 0.5 },
-  ante: { id: 'ante', label: 'Ante', cost: 2, accident: 0 },
+  base: { id: 'base', label: 'Normal', cost: 1, accident: 1 / 3 },
+  ante: { id: 'ante', label: 'Ante', cost: 1.5, accident: 0 },   // 1.5× = 1 / (1 − 1/3): same payback as normal
   chaos: { id: 'chaos', label: 'Chaos', cost: 100, accident: 0 },
 };
 
@@ -16,19 +16,19 @@ export const FF = {
   WORLD_W: 600,       // world width in px; the canvas scales it to fit
   PLANE_Y: 260,       // the door of the plane
   GROUND: 6400,       // y of the grass
-  SLOT_START: 760,    // first possible encounter
-  SLOT_GAP: 200,      // one encounter slot per 200 px of fall
-  SLOT_END: 5600,
-  GAIN: 2,            // mb per px of fall: +0.02× bet per 100 px
+  SLOT_START: 600,    // first possible encounter
+  SLOT_GAP: 100,      // one encounter slot per 100 px of fall
+  SLOT_END: 5700,
+  GAIN: 0.8,          // mb per px of fall: +0.008× bet per 100 px
   CAP: 50_000_000,    // max win 5.000× base bet
 };
 
 // Effects of things in the sky (mb or factors).
 export const FF_EFFECT = {
-  coin: 20000,      // +2× bet
-  cap: 2000,        // +0.2× bet
-  satellite: 2000,  // +0.2× bet (chaos only, replaces clouds)
-  flip: 1000,       // +0.1× bet
+  btc: 1000,        // bitcoin: +0.1× bet
+  cap: 500,         // +0.05× bet
+  satellite: 500,   // +0.05× bet (chaos only, replaces clouds)
+  flip: 500,        // +0.05× bet (a bounce with a full turn)
   // storm: counter halved, hole: counter × 1.00–11.00, cloud: he gets stuck, round ends
 };
 
@@ -43,14 +43,14 @@ export const FF_ZONES = {
 
 // Probability of each encounter per slot.
 const SLOT_P = {
-  normal: [['coin', 0.012], ['cap', 0.08], ['flip', 0.10], ['storm', 0.08], ['cloud', 0.05], ['hole', 0.012]],
-  chaos: [['coin', 0.05], ['satellite', 0.16], ['flip', 0.12], ['storm', 0.07], ['hole', 0.02]],
+  normal: [['btc', 0.10], ['cap', 0.20], ['flip', 0.05], ['storm', 0.045], ['cloud', 0.026], ['hole', 0.006]],
+  chaos: [['btc', 0.12], ['satellite', 0.22], ['cap', 0.05], ['flip', 0.05], ['storm', 0.04], ['hole', 0.012]],
 };
 // Probability of each landing zone (the rest is grass). Tuned so that every
 // mode pays back 96 % of what it costs (see tests/freefall.test.mjs).
 export const ZONE_P = {
-  normal: [['dome', 0.00002], ['tramp', 0.001], ['tower', 0.00334], ['truck', 0.0533]],
-  chaos: [['dome', 0.002], ['tramp', 0.025], ['tower', 0.15125], ['truck', 0.30]],
+  normal: [['dome', 0.00002], ['tramp', 0.003], ['tower', 0.00868], ['truck', 0.0938]],
+  chaos: [['dome', 0.002], ['tramp', 0.06], ['tower', 0.33622], ['truck', 0.30]],
 };
 
 // Small, fast, seedable PRNG (sfc32), the same on server and page.
@@ -147,6 +147,9 @@ export function counterAt(fall, y) {
   const endY = fall.end ? fall.end.y : y;
   return Math.min(FF.CAP, c + (Math.min(y, endY) - lastY) * FF.GAIN);
 }
+
+// What one jump costs in cents (ante is 1.5×, rounded to whole cents).
+export const ffCost = (bet, mode) => Math.round(bet * FF_MODES[mode].cost);
 
 // Win in cents for a base bet (cents) and a result in mb.
 export const ffPay = (bet, mb) => Math.floor((bet * mb) / 10000);
