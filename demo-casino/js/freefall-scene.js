@@ -200,6 +200,21 @@ function drawPlane(c) {
   c.fillStyle = '#c9ced8'; c.fillRect(-48, -40, 20, 3);
   c.restore();
 }
+// The plane picture made by the player (img/plane.png, nose to the left).
+// Points measured on the picture, relative to the door sill, in world px.
+const PLANE_IMG = typeof Image !== 'undefined' ? Object.assign(new Image(), { src: '/img/plane.png' }) : null;
+const PLANE_W = 700;                       // drawn width in world px
+const PLANE_DOOR = { x: 264, y: 244 };     // door sill on the 1000 px picture
+const planeReady = () => !!(PLANE_IMG && PLANE_IMG.complete && PLANE_IMG.naturalWidth);
+const PL = { intake: { x: 120, y: 34 }, exhaust: { x: 205, y: 34 } };
+function drawPlaneBack(c, t, shake) {
+  if (!planeReady()) { drawPlane(c); return; }
+  const k = PLANE_W / PLANE_IMG.naturalWidth;
+  c.save(); c.translate(Math.sin(t * 60) * shake * 3, Math.cos(t * 47) * shake * 2);
+  c.drawImage(PLANE_IMG, -PLANE_DOOR.x * k, -PLANE_DOOR.y * k, PLANE_W, PLANE_IMG.naturalHeight * k);
+  c.restore();
+}
+function drawPlaneFront(c, t, shake) { if (!planeReady()) drawWing(c, t, shake); }
 function drawWing(c, t, shake = 0) {
   c.save();
   const wing = () => { c.beginPath(); c.moveTo(-24, -6); c.lineTo(124, -6); c.lineTo(42, 48); c.lineTo(-74, 48); c.closePath(); };
@@ -537,7 +552,7 @@ export function createFreefallScene(canvas) {
       S.fall = fall; S.bet = bet; S.speed = turbo ? 2.2 : 1; S.resolve = resolve;
       makeWorld(Math.floor(Math.random() * 2 ** 31), fall.mode === 'chaos', fall);
       reset();
-      S.planeX = -460; S.x = S.planeX;
+      S.planeX = DOOR_X + 560; S.x = S.planeX;
       if (fall.end.type === 'ground') {
         const z = fall.end.zone;
         S.endX = z === 'grass' ? GRASS_X[Math.floor(rng(fall.end.c >>> 0)() * GRASS_X.length)] : z === 'truck' ? ZONE_X.truck + 48 : ZONE_X[z];
@@ -564,7 +579,8 @@ export function createFreefallScene(canvas) {
       return;
     }
     if (ph === 'intro') {
-      S.planeX = lerp(-460, DOOR_X, ease(S.t / 0.9)); S.x = S.planeX; S.y = FF.PLANE_Y - FEET;
+      // flies in from the right, nose first, with the stuntman in the door
+      S.planeX = lerp(DOOR_X + 560, DOOR_X, ease(S.t / 0.9)); S.x = S.planeX; S.y = FF.PLANE_Y - FEET;
       if (S.t >= 0.9) setPhase('door');
       return;
     }
@@ -572,13 +588,13 @@ export function createFreefallScene(canvas) {
       S.pose = 'stand';
       if (S.t >= 0.45) {
         if (f.accident) { setPhase('acc-' + f.accident); S.pose = 'flail'; }
-        else { setPhase('fall'); S.vx = 150; S.vy = -260; S.vr = 2.5; S.pose = 'fall'; sfx.click(); }
+        else { setPhase('fall'); S.vx = 90; S.vy = -260; S.vr = 2.5; S.pose = 'fall'; sfx.click(); }
       }
       return;
     }
     if (ph === 'acc-engine') return engineAccident(dt);
     if (ph === 'acc-bird') return birdAccident(dt);
-    if (S.planeX < cam.x + 2000) S.planeX += dt * 150;
+    if (S.planeX > cam.x - 2000) S.planeX -= dt * 150;
     if (ph === 'fall') return fallStep(dt);
     if (ph === 'zap') {
       S.rot = Math.sin(S.t * 70) * 0.25;
@@ -765,7 +781,9 @@ export function createFreefallScene(canvas) {
 
   function engineAccident(dt) {
     const p = S.t;
-    const ix = S.planeX + 150, iy = S.planeY + 59;
+    const img = planeReady();
+    const ix = S.planeX + (img ? PL.intake.x : 150), iy = S.planeY + (img ? PL.intake.y : 59);
+    const ex = S.planeX + (img ? PL.exhaust.x : 44), ey = S.planeY + (img ? PL.exhaust.y : 59), dir = img ? 1 : -1;
     if (p < 0.35) { S.pose = 'flail'; S.y = FF.PLANE_Y - FEET + p * 60; S.x = DOOR_X + p * 30; S.rot = p * 2; }
     else if (p < 1.15) {
       const k = ease((p - 0.35) / 0.8);
@@ -776,8 +794,8 @@ export function createFreefallScene(canvas) {
       label('UNFALL!', 'red', 30, DOOR_X + 70, FF.PLANE_Y - 100);
     }
     if (p > 1.15 && p < 2.6) {
-      if (Math.random() < 0.8) S.parts.push({ x: S.planeX + 44, y: S.planeY + 59, vx: -180 - Math.random() * 160, vy: (Math.random() - 0.5) * 90, life: 1.5, max: 1.5, kind: 'bill', color: '#3fae5a', rot: Math.random() * 6, vr: (Math.random() - 0.5) * 10, size: 8 });
-      if (Math.random() < 0.3) S.parts.push({ x: S.planeX + 44, y: S.planeY + 59, vx: -90, vy: -30, life: 1.2, max: 1.2, kind: 'smoke', color: '#4a4d66', rot: 0, vr: 0, size: 10 });
+      if (Math.random() < 0.8) S.parts.push({ x: ex, y: ey, vx: dir * (180 + Math.random() * 160), vy: (Math.random() - 0.5) * 90, life: 1.5, max: 1.5, kind: 'bill', color: '#3fae5a', rot: Math.random() * 6, vr: (Math.random() - 0.5) * 10, size: 8 });
+      if (Math.random() < 0.3) S.parts.push({ x: ex, y: ey, vx: dir * 90, vy: -30, life: 1.2, max: 1.2, kind: 'smoke', color: '#4a4d66', rot: 0, vr: 0, size: 10 });
     }
     S.engineShake = Math.max(0, S.engineShake - dt * 0.6);
     if (p >= 2.8) setPhase('result');
@@ -883,15 +901,15 @@ export function createFreefallScene(canvas) {
       c.restore();
     }
     // plane, stuntman, wing in front of him
-    const planeOn = S.planeX > cam.x - 420 && S.planeX < cam.x + viewW + 420 && FF.PLANE_Y > y0;
-    if (planeOn) { c.save(); c.translate(S.planeX, S.planeY); drawPlane(c, clock); c.restore(); }
+    const planeOn = S.planeX > cam.x - 620 && S.planeX < cam.x + viewW + 420 && FF.PLANE_Y > y0;
+    if (planeOn) { c.save(); c.translate(S.planeX, S.planeY); drawPlaneBack(c, clock, S.engineShake); c.restore(); }
     if (S.phase === 'fall' && S.vy > 250) speedLines();
     if (S.showGuy && S.phase !== 'space' && S.phase !== 'space-fall') {
       c.save(); c.translate(S.x, S.y); c.rotate(S.rot); c.scale(S.scale, S.scale);
       drawGuy(c, S.pose, clock, S.phase === 'fall' && S.vy > 0);
       c.restore();
     }
-    if (planeOn) { c.save(); c.translate(S.planeX, S.planeY); drawWing(c, clock, S.engineShake); c.restore(); }
+    if (planeOn) { c.save(); c.translate(S.planeX, S.planeY); drawPlaneFront(c, clock, S.engineShake); c.restore(); }
     if (S.birdOn) { c.save(); c.translate(S.birdX, S.birdY); drawBird(c, clock, true, 1.15); c.restore(); }
     particles();
     // near parallax layer in front
