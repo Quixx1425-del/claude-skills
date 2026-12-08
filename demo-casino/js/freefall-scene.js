@@ -159,7 +159,28 @@ function limbs(pose, t) {
 // stuntman below is only a fallback while it loads.
 const GUY_IMG = typeof Image !== 'undefined' ? Object.assign(new Image(), { src: '/img/guy.png' }) : null;
 const GUY_H = 78;                          // drawn height in world px, feet at +FEET
-function drawGuy(c, pose, t, scarf = false) {
+// Simple skeleton: a hip and a neck joint. The picture is drawn in thin
+// horizontal strips along a spine that bends at the joints, so it folds
+// softly without gaps. bend = { hip, neck } in radians (+ = upper part leans right).
+const HIP_V = 0.74, NECK_V = 0.5;   // joint heights on the picture (0 = top, 1 = feet)
+const STRIPS = 40;
+function drawBentSprite(c, img, w, h, hip, neck) {
+  const sw = img.naturalWidth, sh = img.naturalHeight;
+  const dv = 1 / STRIPS;
+  let x = 0, y = 0;                   // spine point at the feet, going up
+  for (let k = STRIPS - 1; k >= 0; k--) {
+    const v = (k + 0.5) * dv;
+    // how much of each joint's bend applies at this height (soft over a short span)
+    const a = hip * smooth((HIP_V + 0.06 - v) / 0.12) + neck * smooth((NECK_V + 0.04 - v) / 0.08);
+    const step = dv * h;
+    x += Math.sin(a) * step; y -= Math.cos(a) * step;
+    c.save(); c.translate(x, y + step / 2); c.rotate(a);
+    // 1 px overlap between strips so no seam shows
+    c.drawImage(img, 0, k * dv * sh, sw, dv * sh + 1, -w / 2, -step / 2 - 0.5, w, step + 1);
+    c.restore();
+  }
+}
+function drawGuy(c, pose, t, scarf = false, bend = null) {
   if (GUY_IMG && GUY_IMG.complete && GUY_IMG.naturalWidth) {
     const w = (GUY_H * GUY_IMG.naturalWidth) / GUY_IMG.naturalHeight;
     // a little life in the pose: flapping while falling, a hop when cheering
@@ -167,7 +188,8 @@ function drawGuy(c, pose, t, scarf = false) {
     const hop = pose === 'cheer' ? -Math.abs(Math.sin(t * 6)) * 5 : 0;
     const squash = pose === 'sit' ? 0.92 : 1;
     c.save(); c.rotate(sway); c.translate(0, hop + 30); c.scale(1, squash);
-    c.drawImage(GUY_IMG, -w / 2, -GUY_H, w, GUY_H);
+    if (bend && (Math.abs(bend.hip) > 0.004 || Math.abs(bend.neck) > 0.004)) drawBentSprite(c, GUY_IMG, w, GUY_H, bend.hip, bend.neck);
+    else c.drawImage(GUY_IMG, -w / 2, -GUY_H, w, GUY_H);
     c.restore();
     return;
   }
@@ -600,6 +622,7 @@ export function createFreefallScene(canvas) {
       mb: 0, pulse: 0, banner: null, space: 0, flipT: 1, flipDir: 1, flipBase: 0, flipDur: 0.55, squash: 0, bounces: 0,
       truckBroken: false, towerBroken: false, truckBounce: 0, trampSag: 0, birdOn: false, contact: false, landT: 0, engineShake: 0,
       ft: 0, nextBump: 0.5, bump: null, ride: null,
+      bend: { hip: 0, neck: 0, wh: 0, wn: 0 },
     });
   }
 
@@ -806,10 +829,11 @@ export function createFreefallScene(canvas) {
       S.nextBump = S.ft + nextHitIn(S.fall.mode === 'chaos');
       if (Math.random() < 0.036 && S.vy > 0) {                 // lands on it and rides it down for a moment
         S.ride = { kind: b.kind, x: b.x, y: b.y, t: 0, dur: 0.6 + Math.random() * 0.5, tilt: b.tilt };
+        knock(S.x >= b.x ? 1 : -1, 0.7);
         S.vy = 0.2 * HS; S.vx = 0;
         return;
       }
-      S.vy = hitVy(S.vy); S.vx = 0.95 * S.vx + sd * hitVx(); S.vr += sd * (6 + Math.random() * 6);
+      S.vy = hitVy(S.vy); S.vx = 0.95 * S.vx + sd * hitVx(); S.vr += sd * (6 + Math.random() * 6); knock(-sd, 0.9);
       S.fx.push({ kind: b.kind, x: b.x, y: b.y, vx: -sd * (120 + Math.random() * 160), vy: -120, rot: b.tilt, vr: -sd * 5, t: 0 });
       burst(b.x, b.y - 10, 6, 'spark', ['#ffffff', '#ffe7a0'], 160);
       sfx.pin(0.4);
@@ -846,18 +870,18 @@ export function createFreefallScene(canvas) {
       burst(x, y, 16, 'spark', ['#ffd23f', '#fff1b8', '#ffffff'], 240);
       label('+2× EINSATZ', 'gold', 22); S.mb = ev.c; S.pulse = 1; sfx.pin(1);
     } else if (ev.type === 'cap') {
-      S.vy = hitVy(S.vy); S.vx = 0.95 * S.vx + sd * hitVx(); S.vr += sd * 9;
+      S.vy = hitVy(S.vy); S.vx = 0.95 * S.vx + sd * hitVx(); S.vr += sd * 9; knock(-sd);
       S.fx.push({ kind: 'cap', x, y, vx: -sd * 220, vy: -200, rot: 0, vr: -sd * 7, t: 0 });
       burst(x, y, 10, 'spark', ['#ffffff', '#9fb8ff'], 220);
       label('MEGA! +0,2×', '#ffffff'); S.mb = ev.c; S.pulse = 1; sfx.pin(0.6);
     } else if (ev.type === 'satellite') {
-      S.vy = hitVy(S.vy); S.vx = 0.95 * S.vx + sd * hitVx(); S.vr += sd * 11;
+      S.vy = hitVy(S.vy); S.vx = 0.95 * S.vx + sd * hitVx(); S.vr += sd * 11; knock(-sd);
       S.fx.push({ kind: 'sat', x, y, vx: -sd * 260, vy: -160, rot: 0, vr: -sd * 6, t: 0 });
       burst(x, y, 12, 'spark', ['#ffe7a0', '#8ff0ff', '#ffffff'], 240);
       label('SATELLIT! +0,2×', 'mint'); S.mb = ev.c; S.pulse = 1; sfx.pin(0.7);
     } else if (ev.type === 'flip') {
       S.flipT = 0; S.flipDir = ev.dir || 1; S.flipBase = S.rot; S.flipDur = 0.6;
-      S.vy = hitVy(S.vy); S.vx = 0.95 * S.vx + sd * hitVx();
+      S.vy = hitVy(S.vy); S.vx = 0.95 * S.vx + sd * hitVx(); knock(-sd, 0.8);
       S.fx.push({ kind: S.fall.mode === 'chaos' ? 'sat' : 'cap', x, y, vx: -sd * 200, vy: -180, rot: 0, vr: -sd * 6, t: 0 });
       label(ev.dir < 0 ? 'RÜCKWÄRTSSALTO! +0,1×' : 'VORWÄRTSSALTO! +0,1×', 'mint', 17); S.pulse = 0.6;
     } else if (ev.type === 'storm') {
@@ -890,7 +914,10 @@ export function createFreefallScene(canvas) {
     if (S.y >= top) {
       S.y = top;
       if (S.vy > 80 && S.bounces < 4) {
-        S.squash = Math.min(1, S.vy / 380); S.vy = -S.vy * 0.5; S.bounces++;
+        S.squash = Math.min(1, S.vy / 380);
+        const off = clamp((S.x - S.cloudX) / 60, -1, 1);           // where on the cloud he hit
+        knock(Math.abs(off) > 0.15 ? Math.sign(off) : (Math.random() < 0.5 ? -1 : 1), clamp(S.vy / HS, 0.4, 1.3) * (0.6 + Math.abs(off) * 0.6));
+        S.vy = -S.vy * 0.5; S.bounces++;
         burst(S.x, S.cloudTop + 4, 8, 'puff', ['#ffffff', '#e6efff'], 110, 10);
       } else { S.vy = 0; setPhase('stuck'); }
     }
@@ -903,6 +930,7 @@ export function createFreefallScene(canvas) {
     if (!S.contact) {
       S.contact = true; S.landT = 0; S.bounces = 0;
       const vIn = Math.max(S.vy, 260);
+      knock(S.vx > 30 ? 1 : S.vx < -30 ? -1 : (Math.random() < 0.5 ? -1 : 1), clamp(vIn / HS, 0.5, 1.3));
       if (z === 'grass') { burst(S.x, f.end.y, 20, 'dust', ['#c9a76a', '#7fd17f', '#e8d6a8'], 170); S.shake = 0.3; S.vy = -vIn * 0.32; label('GELANDET!', '#ffffff', 24); }
       if (z === 'truck') { S.truckBroken = true; S.shake = 0.55; burst(S.x, f.end.y + 10, 30, 'glass', ['#e8f6ff', '#ffffff', '#8fd3ff'], 280); S.vy = -vIn * 0.55; S.truckBounce = 8; }
       if (z === 'tower') { S.towerBroken = true; S.shake = 0.8; S.showGuy = false; S.vy = 0; burst(S.x, f.end.y, 34, 'debris', ['#ffc83d', '#5e86d6', '#dfe4f0'], 300); }
@@ -921,6 +949,7 @@ export function createFreefallScene(canvas) {
         S.y = surf;
         const rest = z === 'tramp' ? 0.42 : z === 'truck' ? 0.4 : z === 'dome' ? 0.4 : 0.3;
         if (S.vy > 120 && S.bounces < 3) {
+          knock(Math.random() < 0.5 ? -1 : 1, clamp(S.vy / HS, 0.3, 1));
           S.bounces++; S.vy = -S.vy * rest;
           if (z === 'tramp') { S.trampSag = 1; S.flipT = 0; S.flipDur = 0.7; S.flipDir = -1; }
           if (z === 'truck') S.truckBounce = 5;
@@ -983,8 +1012,25 @@ export function createFreefallScene(canvas) {
     S.squash *= Math.max(0, 1 - dt * 6);
   }
 
+  // Joints: damped springs (hip ~1.9 Hz, neck ~2.4 Hz), bent at most ~17° / 14°.
+  function joints(dt) {
+    const b = S.bend;
+    // when he spins, the upper body lags a little behind
+    const lag = clamp(-S.vr * 0.012, -0.08, 0.08);
+    b.wh += (-(b.hip - lag) * 140 - b.wh * 8) * dt; b.hip += b.wh * dt;
+    b.wn += (-b.neck * 230 - b.wn * 11) * dt; b.neck += b.wn * dt;
+    if (Math.abs(b.hip) > 0.3) { b.hip = Math.sign(b.hip) * 0.3; b.wh *= -0.3; }
+    if (Math.abs(b.neck) > 0.24) { b.neck = Math.sign(b.neck) * 0.24; b.wn *= -0.3; }
+  }
+  // a knock: the hip folds towards `dir` (−1 left, +1 right), the head whips the other way
+  function knock(dir, power = 1) {
+    const b = S.bend;
+    b.wh += dir * power * (3 + Math.random() * 2.5);
+    b.wn -= dir * power * (2 + Math.random() * 2);
+  }
   function update(dt) {
     clock += dt;
+    for (let left2 = dt * S.speed; left2 > 0; left2 -= 1 / 120) joints(Math.min(left2, 1 / 120));
     let left = dt * S.speed;
     // fixed small steps keep the physics stable at any frame rate
     while (left > 0) { const h = Math.min(left, 1 / 120); step(h); left -= h; }
@@ -1090,7 +1136,7 @@ export function createFreefallScene(canvas) {
     if (S.phase === 'fall' && S.vy > 250) speedLines();
     if (S.showGuy && S.phase !== 'space' && S.phase !== 'space-fall') {
       c.save(); c.translate(S.x, S.y); c.rotate(S.rot); c.scale(S.scale, S.scale);
-      drawGuy(c, S.pose, clock, S.phase === 'fall' && S.vy > 0);
+      drawGuy(c, S.pose, clock, S.phase === 'fall' && S.vy > 0, S.bend);
       c.restore();
     }
     if (planeOn) { c.save(); c.translate(S.planeX, S.planeY); drawPlaneFront(c, clock, S.engineShake); c.restore(); }
@@ -1156,17 +1202,19 @@ export function createFreefallScene(canvas) {
     if (['intro', 'space', 'space-fall', 'acc-engine', 'acc-bird', 'hole-in'].includes(S.phase)) return;
     const txt = fmtMoney(ffPay(S.bet, S.mb));
     const k = ts() * (1 + S.pulse * 0.25);
-    c.save(); c.translate(S.x, S.y + FEET + 18 * ts()); c.scale(k, k);
+    // standing on a cloud the amount goes above his head, so it doesn't hide the cloud he stands on
+    c.save(); c.translate(S.x, onCloud() ? S.y - 60 * ts() : S.y + FEET + 18 * ts()); c.scale(k, k);
     gameText(c, txt, 0, 0, 21, '#ffffff');
     c.restore();
   }
+  const onCloud = () => !!S.fall && (S.phase === 'cloudland' || S.phase === 'stuck' || ((S.phase === 'result' || S.phase === 'over') && S.fall.end.type === 'cloud'));
   function labels() {
     for (const l of S.labels) {
       const age = l.max - l.life;
       c.save(); c.globalAlpha = clamp((l.life / l.max) * 2.2, 0, 1);
       if (l.follow) {
         const above = S.labels.filter((o) => o.follow && o.life < l.life).length; // newer ones stack below older ones
-        c.translate(S.x, S.y - 62 * ts() - age * 14 - above * 24 * ts());
+        c.translate(S.x, S.y - (onCloud() ? 90 : 62) * ts() - age * 14 - above * 24 * ts());
       } else c.translate(l.x, l.y);
       const s = ts() * backOut(age / 0.3); c.scale(s, s);
       gameText(c, l.text, 0, 0, l.size, l.fill);
@@ -1275,7 +1323,7 @@ export function createFreefallScene(canvas) {
     setTurbo(on) { if (S.resolve) S.speed = on ? 2.2 : 1; },
     skip() { if (S.resolve) finish(); },
     // for tests: current motion (world px/s) and phase
-    probe() { return { vy: S.vy, vx: S.vx, x: S.x, endX: S.endX, phase: S.phase, viewH: H / scale }; },
+    probe() { return { vy: S.vy, vx: S.vx, x: S.x, y: S.y, cloudTop: S.cloudTop, endX: S.endX, phase: S.phase, viewH: H / scale }; },
     destroy() { cancelAnimationFrame(raf); raf = 0; ro.disconnect(); if (S.resolve) finish(); },
   };
 }
