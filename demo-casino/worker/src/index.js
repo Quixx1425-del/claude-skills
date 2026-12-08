@@ -2,6 +2,7 @@
 // The server is authoritative: it hashes passwords, keeps sessions, runs the
 // Plinko physics, books bets and payouts and grants the hourly bonus using
 // its own clock. Static files (the web app) are served from ./public.
+import { STATIC } from './static.gen.js';
 import { RISKS, buildBoard, simulateDrop, payoutFor } from '../../js/plinko-engine.js';
 import {
   START_BALANCE, BONUS_AMOUNT, BONUS_INTERVAL, HISTORY_CAP, MIN_BET, MAX_BET, NAME_RE, newAccountState,
@@ -234,11 +235,22 @@ async function leaderboard(env) {
   return json({ api: true, ok: true, top: results });
 }
 
+// ---------------------------------------------------------------- static files
+const SECURITY = { 'x-content-type-options': 'nosniff', 'referrer-policy': 'same-origin', 'x-frame-options': 'DENY' };
+function serveStatic(req, url) {
+  const f = STATIC[url.pathname === '/' ? '/index.html' : url.pathname];
+  if (!f || (req.method !== 'GET' && req.method !== 'HEAD')) return new Response('Nicht gefunden', { status: 404, headers: SECURITY });
+  // Always revalidate, so players get updates right away.
+  const headers = { 'content-type': f.type, etag: f.etag, 'cache-control': 'no-cache', ...SECURITY };
+  if (req.headers.get('if-none-match') === f.etag) return new Response(null, { status: 304, headers });
+  return new Response(req.method === 'HEAD' ? null : f.body, { headers });
+}
+
 // ---------------------------------------------------------------- router
 export default {
   async fetch(req, env) {
     const url = new URL(req.url);
-    if (!url.pathname.startsWith('/api/')) return env.ASSETS.fetch(req);
+    if (!url.pathname.startsWith('/api/')) return serveStatic(req, url);
     try {
       const route = `${req.method} ${url.pathname}`;
       if (req.method === 'POST') {

@@ -1,16 +1,17 @@
 name = "lumora-casino"
 main = "src/index.js"
 compatibility_date = "2026-11-01"
+account_id = "0e6552254ab208f32d6190634f0999e3"
 workers_dev = true
+preview_urls = false
 
-[assets]
-directory = ".."
-binding = "ASSETS"
+[build]
+command = "node build-assets.mjs"
 
 [[d1_databases]]
 binding = "DB"
 database_name = "lumora"
-database_id = "00000000-0000-0000-0000-000000000000"
+database_id = "aa7b5c2a-4711-4115-a21b-f7bb113fa489"
 migrations_dir = "migrations"
 
 [observability]
