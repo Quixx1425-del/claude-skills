@@ -438,6 +438,21 @@ function drawHole(c, t, r = 40) {
   disk(0, Math.PI);
   c.restore();
 }
+// Eagle of the accident: the player's pictures (flying + swooping with the
+// talons out), mirrored because he comes in from the right.
+const EAGLE_FLY = loadImg('/img/eagle_fly.png');
+const EAGLE_SWOOP = loadImg('/img/eagle_swoop.png');
+const EAGLE_W = 150;
+const EAGLE_TALON = { x: -30, y: 46 };     // where the talons are, relative to the eagle's centre (mirrored)
+function drawEagle(c, t, carrying) {
+  // flapping: approaching he switches between the two poses, carrying he keeps the talons out
+  const im = carrying || Math.floor(t * 9) % 2 ? EAGLE_SWOOP : EAGLE_FLY;
+  if (!ready(im)) { drawBird(c, t, true, 1.15); return; }
+  const h = (EAGLE_W * im.naturalHeight) / im.naturalWidth;
+  c.save(); c.scale(-1, carrying ? 0.94 + 0.06 * Math.sin(t * 16) : 1);
+  c.drawImage(im, -EAGLE_W / 2, -h / 2, EAGLE_W, h);
+  c.restore();
+}
 function drawBird(c, t, flip = false, s = 1) {
   c.save(); c.scale(flip ? -s : s, s);
   const f = Math.sin(t * 14);
@@ -604,7 +619,7 @@ export function createFreefallScene(canvas) {
     for (let i = 0; i < Math.round(260 * DEPTH_K * 2.1); i++) {
       const y = 380 + r() * (G - 1400), x = -SKY_PAD - 120 + r() * (W_WORLD + 2 * SKY_PAD + 240);
       const k = r();
-      const kind = chaos ? (k < 0.55 ? 'sat' : k < 0.8 ? 'cap' : 'star') : (k < 0.55 ? 'cloud' : k < 0.9 ? 'cap' : 'bird');
+      const kind = chaos ? (k < 0.55 ? 'sat' : k < 0.8 ? 'cap' : 'star') : (k < 0.6 ? 'cloud' : 'cap');
       const w = kind === 'cloud' ? 120 + r() * 80 : 0;
       if (!free(x, y, kind === 'cloud' ? 150 : 110)) continue;
       if (S.decor.some((d) => d.z === 1 && Math.abs(d.y - y) < 95 && Math.abs(d.x - x) < (w || 80) * 0.8 + 50)) continue;
@@ -997,13 +1012,15 @@ export function createFreefallScene(canvas) {
     S.birdOn = true;
     if (p < 0.85) {
       const k = ease(p / 0.85);
-      S.birdX = lerp(DOOR_X + 460, DOOR_X + 10, k); S.birdY = lerp(FF.PLANE_Y - 300, FF.PLANE_Y - 80, k) + Math.sin(k * Math.PI) * 60;
+      const gx = DOOR_X - EAGLE_TALON.x, gy = FF.PLANE_Y - FEET - 40 - EAGLE_TALON.y;   // talons on his shoulders
+      S.birdX = lerp(DOOR_X + 460, gx, k); S.birdY = lerp(FF.PLANE_Y - 320, gy, k) + Math.sin(k * Math.PI) * 60;
       S.pose = p > 0.5 ? 'flail' : 'stand';
     } else {
       if (!S.grabbed) { S.grabbed = true; burst(DOOR_X, FF.PLANE_Y - 50, 18, 'feather', ['#8a5a32', '#f6f2e8'], 200); label('UNFALL!', 'red', 30, DOOR_X + 40, FF.PLANE_Y - 130); S.shake = 0.3; }
       const k = (p - 0.85) / 1.4;
-      S.birdX = lerp(DOOR_X + 10, DOOR_X - 520, ease(k)); S.birdY = lerp(FF.PLANE_Y - 80, FF.PLANE_Y - 460, k * k);
-      S.x = S.birdX + 4; S.y = S.birdY + 46; S.rot = Math.sin(clock * 9) * 0.35; S.pose = 'flail';
+      const gx = DOOR_X - EAGLE_TALON.x, gy = FF.PLANE_Y - FEET - 40 - EAGLE_TALON.y;
+      S.birdX = lerp(gx, DOOR_X - 560, ease(k)); S.birdY = lerp(gy, FF.PLANE_Y - 480, k * k);
+      S.x = S.birdX + EAGLE_TALON.x; S.y = S.birdY + EAGLE_TALON.y + 40; S.rot = Math.sin(clock * 7) * 0.25; S.pose = 'flail';
     }
     if (p >= 2.5) { S.grabbed = false; S.birdOn = false; S.showGuy = false; setPhase('result'); }
   }
@@ -1140,7 +1157,7 @@ export function createFreefallScene(canvas) {
       c.restore();
     }
     if (planeOn) { c.save(); c.translate(S.planeX, S.planeY); drawPlaneFront(c, clock, S.engineShake); c.restore(); }
-    if (S.birdOn) { c.save(); c.translate(S.birdX, S.birdY); drawBird(c, clock, true, 1.15); c.restore(); }
+    if (S.birdOn) { c.save(); c.translate(S.birdX, S.birdY); drawEagle(c, clock, !!S.grabbed); c.restore(); }
     particles();
     // near parallax layer in front
     c.setTransform(dpr, 0, 0, dpr, 0, 0);
