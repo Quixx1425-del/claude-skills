@@ -121,9 +121,9 @@ function publicMines(g) {
 async function save(env, u, fields) {
   // Optimistic concurrency: only writes if nobody changed the row since we read it.
   const r = await env.DB.prepare(
-    'UPDATE users SET balance = ?, last_bonus = ?, stats = ?, history = ?, settings = ?, name = ?, name_key = ?, game = ?, bj = ?, crash = ?, tower = ?, hilo = ?, chicken = ?, ver = ver + 1 WHERE id = ? AND ver = ?',
+    'UPDATE users SET balance = ?, last_bonus = ?, stats = ?, history = ?, settings = ?, name = ?, name_key = ?, game = ?, bj = ?, crash = ?, tower = ?, hilo = ?, chicken = ?, last_seen = ?, ver = ver + 1 WHERE id = ? AND ver = ?',
   ).bind(fields.balance, fields.lastBonus, JSON.stringify(fields.stats), JSON.stringify(fields.history), JSON.stringify(fields.settings),
-    fields.name, fields.name.toLowerCase(), fields.game ? JSON.stringify(fields.game) : null, fields.bj ? JSON.stringify(fields.bj) : null, fields.crash ? JSON.stringify(fields.crash) : null, fields.tower ? JSON.stringify(fields.tower) : null, fields.hilo ? JSON.stringify(fields.hilo) : null, fields.chicken ? JSON.stringify(fields.chicken) : null, u.id, u.ver).run();
+    fields.name, fields.name.toLowerCase(), fields.game ? JSON.stringify(fields.game) : null, fields.bj ? JSON.stringify(fields.bj) : null, fields.crash ? JSON.stringify(fields.crash) : null, fields.tower ? JSON.stringify(fields.tower) : null, fields.hilo ? JSON.stringify(fields.hilo) : null, fields.chicken ? JSON.stringify(fields.chicken) : null, Date.now(), u.id, u.ver).run();
   return r.meta.changes === 1;
 }
 function fieldsOf(u) {
@@ -174,8 +174,8 @@ async function register(env, req) {
   let res;
   try {
     res = await env.DB.prepare(
-      'INSERT INTO users (name, name_key, pass_hash, salt, created, balance, last_bonus, stats, history, settings, ver, sess, last_ip) VALUES (?,?,?,?,?,?,?,?,?,?,0,1,?) RETURNING *',
-    ).bind(n, n.toLowerCase(), h.hash, h.salt, now, START_BALANCE, s.lastBonus, JSON.stringify(s.stats), '[]', JSON.stringify(s.settings), clientIp(req) || null).first();
+      'INSERT INTO users (name, name_key, pass_hash, salt, created, balance, last_bonus, stats, history, settings, ver, sess, last_ip, last_seen) VALUES (?,?,?,?,?,?,?,?,?,?,0,1,?,?) RETURNING *',
+    ).bind(n, n.toLowerCase(), h.hash, h.salt, now, START_BALANCE, s.lastBonus, JSON.stringify(s.stats), '[]', JSON.stringify(s.settings), clientIp(req) || null, now).first();
   } catch (e) {
     if (/UNIQUE/i.test(String(e.message))) return fail(409, 'taken', 'Dieser Spielername ist schon vergeben.');
     throw e;
@@ -192,6 +192,7 @@ async function login(env, req) {
   if (nameBlocked(u.name)) { await banHere(env, req, u, `Anmeldung als ${u.name}`); return blockedFail(); }
   if (await ipBlocked(env, req)) return blockedFail();
   await noteIp(env, req, u);
+  await env.DB.prepare('UPDATE users SET last_seen = ? WHERE id = ?').bind(Date.now(), u.id).run();
   return json({ api: true, ok: true, user: publicUser(u) }, 200, { 'set-cookie': await sessionCookie(env, req, u) });
 }
 
@@ -413,14 +414,14 @@ const LEADERBOARD_SIZE = 100;
 async function leaderboard(env, req) {
   const me = await sessionUser(env, req);
   const [top, count, ahead] = await env.DB.batch([
-    env.DB.prepare('SELECT name, balance FROM users ORDER BY balance DESC, created ASC LIMIT ?').bind(LEADERBOARD_SIZE),
+    env.DB.prepare("SELECT name, balance, last_seen, json_extract(history, '$[0].t') AS play_t, json_extract(history, '$[0].g') AS play_g FROM users ORDER BY balance DESC, created ASC LIMIT ?").bind(LEADERBOARD_SIZE),
     env.DB.prepare('SELECT COUNT(*) AS n FROM users'),
     env.DB.prepare('SELECT COUNT(*) AS n FROM users WHERE balance > ?').bind(me ? me.balance : -1),
   ]);
   return json({
     api: true, ok: true, now: Date.now(), total: count.results[0].n,
     // equal balance, equal place
-    top: top.results.map((r, i, a) => ({ rank: a.findIndex((x) => x.balance === r.balance) + 1, name: r.name, balance: r.balance })),
+    top: top.results.map((r, i, a) => ({ rank: a.findIndex((x) => x.balance === r.balance) + 1, name: r.name, balance: r.balance, seen: Math.max(r.last_seen || 0, r.play_t || 0) || null, playT: r.play_t || null, playG: r.play_g || null })),
     me: me ? { rank: ahead.results[0].n + 1, name: me.name, balance: me.balance } : null,
   });
 }
@@ -1041,6 +1042,8 @@ export default {
         if (nameBlocked(me.name)) await banHere(env, req, me, `Seite geöffnet als ${me.name}`);
         if (nameBlocked(me.name) || await ipBlocked(env, req)) return json({ api: true, ok: false, code: 'auth', message: 'Der Zugang von diesem Anschluss ist gesperrt.' }, 200, { 'set-cookie': clearCookie });
         await noteIp(env, req, me);
+        // online status: page open (written at most every 90 s; every booking also sets it)
+        if (!me.last_seen || Date.now() - me.last_seen > 90000) await env.DB.prepare('UPDATE users SET last_seen = ? WHERE id = ?').bind(Date.now(), me.id).run();
         await lotDrawPending(env).catch(() => {});
         return json({ api: true, ok: true, user: publicUser(me), inbox: await inbox(env, me) });
       }

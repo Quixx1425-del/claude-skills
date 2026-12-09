@@ -2,16 +2,32 @@
 // own every few seconds while the page is open and visible.
 import { api } from '../remote.js';
 import { h, $, esc, fmtMoney, initials, tweenNumber } from '../ui.js';
-import { openPlayer } from './player.js';
+import { openPlayer, GAME_NAME } from './player.js';
 
 const REFRESH_MS = 10000;
 const MEDAL = ['#ffd23f', '#c9d2e3', '#e0a066'];
+const PLAYING_MS = 2 * 60e3;   // a round in the last 2 minutes: playing right now
+const ONLINE_MS = 3 * 60e3;    // page open (seen in the last 3 minutes): online
+function ago(ms) {
+  const m = Math.floor(ms / 60e3);
+  if (m < 60) return `vor ${Math.max(1, m)} Min.`;
+  const h = Math.floor(m / 60);
+  if (h < 24) return `vor ${h} Std.`;
+  const d = Math.floor(h / 24);
+  return d === 1 ? 'gestern' : `vor ${d} Tagen`;
+}
+// status of a row: playing / online / offline, with a short text
+function status(r, now) {
+  if (r.playT && now - r.playT < PLAYING_MS) return { k: 'play', t: `spielt ${GAME_NAME[r.playG] || ''}`.trim() };
+  if (r.seen && now - r.seen < ONLINE_MS) return { k: 'on', t: 'online' };
+  return { k: 'off', t: r.seen ? `zuletzt ${ago(now - r.seen)}` : 'offline' };
+}
 
 export function renderLeaderboard(app) {
   const el = h(`<div class="lb">
     <section class="card pad lb-head">
       <div><h1>Rangliste</h1><p class="muted">Alle Spieler nach Guthaben. Tippe auf einen Spieler für seine Statistiken oder um ihm Geld zu schicken.</p></div>
-      <div class="lb-meta"><span class="lb-live"><i></i><span data-upd>lädt …</span></span><span class="muted" data-total></span></div>
+      <div class="lb-meta"><span class="lb-live"><i></i><span data-upd>lädt …</span></span><span class="muted" data-total></span><span class="lb-online" data-online></span></div>
     </section>
     <form class="lb-search" novalidate><input class="input" name="q" placeholder="Spieler suchen …" autocomplete="off" maxlength="20" aria-label="Spieler suchen"><button class="btn" type="submit">Öffnen</button></form>
     <section class="lb-me card pad" data-me data-player="" hidden></section>
@@ -47,6 +63,12 @@ export function renderLeaderboard(app) {
   function render(d) {
     const me = myName();
     $('[data-total]', el).textContent = `${d.total} ${d.total === 1 ? 'Spieler' : 'Spieler'}`;
+    const now = d.now || Date.now();
+    const st = new Map(d.top.map((r) => [r.name, status(r, now)]));
+    const nPlay = [...st.values()].filter((x) => x.k === 'play').length, nOn = [...st.values()].filter((x) => x.k === 'on').length;
+    $('[data-online]', el).innerHTML = `<span class="lb-st play"><i></i>${nPlay} ${nPlay === 1 ? 'spielt' : 'spielen'}</span><span class="lb-st on"><i></i>${nOn} online</span>`;
+    const dot = (name) => `<span class="lb-dot ${st.get(name).k}" title="${esc(st.get(name).t)}"></span>`;
+    const stText = (name) => `<span class="lb-sttext ${st.get(name).k}">${esc(st.get(name).t)}</span>`;
     // own place
     const meBox = $('[data-me]', el);
     if (d.me) {
@@ -60,8 +82,8 @@ export function renderLeaderboard(app) {
     $('[data-podium]', el).innerHTML = order.map((i) => {
       const r = top3[i];
       return `<div class="lb-step p${i + 1} ${r.name === me ? 'is-me' : ''}" data-player="${esc(r.name)}" role="button" tabindex="0">
-        <div class="lb-av" style="--m:${MEDAL[i]}">${esc(initials(r.name))}<span class="lb-medal">${r.rank}</span></div>
-        <div class="lb-name">${esc(r.name)}${r.name === me ? ' <span class="lb-you">Du</span>' : ''}</div>
+        <div class="lb-av" style="--m:${MEDAL[i]}">${esc(initials(r.name))}<span class="lb-medal">${r.rank}</span>${dot(r.name)}</div>
+        <div class="lb-name">${esc(r.name)}${r.name === me ? ' <span class="lb-you">Du</span>' : ''}</div>${stText(r.name)}
         <div class="lb-bal money" data-bal="${esc(r.name)}"></div>${moveBadge(r.name, r.rank)}
         <div class="lb-block"><span>${r.rank}</span></div></div>`;
     }).join('');
@@ -69,8 +91,8 @@ export function renderLeaderboard(app) {
     const rest = d.top.slice(3);
     $('[data-list]', el).innerHTML = rest.length ? rest.map((r) => `<div class="lb-row ${r.name === me ? 'is-me' : ''}" data-player="${esc(r.name)}" role="button" tabindex="0">
         <div class="lb-rank">${r.rank}</div>
-        <div class="lb-av sm">${esc(initials(r.name))}</div>
-        <div class="lb-name">${esc(r.name)}${r.name === me ? ' <span class="lb-you">Du</span>' : ''}${moveBadge(r.name, r.rank)}</div>
+        <div class="lb-av sm">${esc(initials(r.name))}${dot(r.name)}</div>
+        <div class="lb-name">${esc(r.name)}${r.name === me ? ' <span class="lb-you">Du</span>' : ''}${moveBadge(r.name, r.rank)}${stText(r.name)}</div>
         <div class="lb-bal money" data-bal="${esc(r.name)}"></div></div>`).join('')
       : `<p class="muted pad">Noch keine weiteren Spieler.</p>`;
     for (const r of d.top) {

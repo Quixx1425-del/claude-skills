@@ -983,3 +983,17 @@ p { margin: 0; }
   .lt-grid { grid-template-columns: 1fr; }
   .lt-count b { font-size: 26px; }
 }
+
+/* ---------- Rangliste: online status ---------- */
+.lb-online { display: inline-flex; gap: 10px; font-size: 13px; font-weight: 700; }
+.lb-st { display: inline-flex; align-items: center; gap: 5px; }
+.lb-st i, .lb-dot { width: 10px; height: 10px; border-radius: 50%; background: #6b6890; }
+.lb-st.play i, .lb-dot.play { background: #3df5b2; box-shadow: 0 0 0 0 rgba(61, 245, 178, .7); animation: lbPulse 1.6s infinite; }
+.lb-st.on i, .lb-dot.on { background: #ffc857; }
+.lb-st.play { color: var(--mint); } .lb-st.on { color: var(--gold); }
+.lb-dot { position: absolute; right: -1px; bottom: -1px; width: 14px; height: 14px; border: 3px solid var(--surface); }
+.lb-av.sm .lb-dot { width: 12px; height: 12px; border-width: 2px; right: -3px; bottom: -3px; }
+.lb-sttext { display: block; font-size: 12px; font-weight: 700; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lb-sttext.play { color: var(--mint); } .lb-sttext.on { color: var(--gold); }
+.lb-step .lb-sttext { margin-top: -2px; }
+.lb-row .lb-name .lb-sttext { margin-top: 2px; }
