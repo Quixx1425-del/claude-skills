@@ -2,6 +2,7 @@ import { GAMES, roundInfo } from '../games.js';
 import { RISKS, fmtMult, simulateDrop } from '../plinko-engine.js';
 import { BoardRenderer } from '../board.js';
 import { BONUS_AMOUNT } from '../account.js';
+import { lotteryBanner } from './lottery.js';
 import { h, $, esc, fmtMoney, fmtSigned, fmtNum, fmtTime, fmtCountdown, heat, toast } from '../ui.js';
 
 // Decorative board that drops random balls (no money involved).
@@ -55,6 +56,9 @@ export function renderLobby(app) {
   </div>`);
 
   const stop = decorBoard($('canvas', el), 'medium');
+  // the daily Lostopf banner on top (server only)
+  const banner = app.store.mode === 'server' ? lotteryBanner(app) : null;
+  if (banner) el.prepend(banner.el);
 
   el.addEventListener('click', (e) => {
     const b = e.target.closest('[data-soon]');
@@ -80,5 +84,5 @@ export function renderLobby(app) {
   update();
   const off = acc.on((t) => { if (t === 'change' || t === 'reveal') update(); });
   const iv = setInterval(tick, 1000);
-  return { el, destroy() { stop(); off(); clearInterval(iv); } };
+  return { el, destroy() { stop(); off(); clearInterval(iv); if (banner) banner.destroy(); } };
 }

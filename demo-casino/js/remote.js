@@ -284,6 +284,19 @@ export class RemoteAccount {
     this.apply(data.user); this.emit('change');
     return data;
   }
+  // Lostopf: today's pot (or tomorrow's after the draw) and buying tickets.
+  async lottery() {
+    const data = await api('lottery');
+    if (data.now) this.offset = data.now - Date.now();
+    return data.lottery;
+  }
+  async buyTickets(count) {
+    const data = await this.serial(() => api('lottery/buy', { count }));
+    this.apply(data.user);
+    this.emit('change');
+    return data.bought;
+  }
+
   // Daily missions: claim reward i (0–2, 3 = bonus for all three).
   async claimMission(i) {
     const data = await this.serial(() => api('missions/claim', { i }));

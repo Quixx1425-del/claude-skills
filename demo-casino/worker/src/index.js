@@ -13,6 +13,7 @@ import { KENO_N, KENO_DRAW, KENO_PAY, validPicks, kenoHits } from '../../js/keno
 import { SCRATCH_PRIZES, SCRATCH_WEIGHT_TOTAL, scratchPrize, scratchCard } from '../../js/scratch-engine.js';
 import { CHICKEN_DIFFS, chickenM100, carLane, validChickenDiff } from '../../js/chicken-engine.js';
 import { dayKey, dailyState, countRounds, missionList, MISSION_REWARDS } from '../../js/missions.js';
+import { LOT_PRICE, LOT_MAX, LOT_PER_USER, LOT_OPEN_H, LOT_DRAW_H, LOT_FIRST_DAY, LOT_BASE_MIN, LOT_BASE_MAX, berlinMs, lotPhase, nextDay } from '../../js/lottery.js';
 import { DICE_N, diceWins, diceM100, validTarget as diceValid } from '../../js/dice-engine.js';
 import { validBet as rValid, betPay as rPay, betKey as rKey, MAX_BETS as R_MAX_BETS, colorOf as rColor } from '../../js/roulette-engine.js';
 import { newShoe, startRound, act as bjAct, extraCost, totalBet, totalPay, publicState as publicBJ, handTotal } from '../../js/blackjack-engine.js';
@@ -667,6 +668,92 @@ function bookInstant(f, bet, pay, m, round) {
 }
 const betProblem = (bet) => (!Number.isInteger(bet) || bet < MIN_BET ? fail(400, 'min', 'Mindesteinsatz: 0,10 $') : bet > MAX_BET ? fail(400, 'max', 'Höchsteinsatz: 1.000.000 $') : null);
 
+// ---------------------------------------------------------------- Lostopf
+// The day's row is created on first use with a random base prize.
+async function lotDay(env, day) {
+  const base = LOT_BASE_MIN + randomInt((LOT_BASE_MAX - LOT_BASE_MIN) / 100 + 1) * 100;
+  await env.DB.prepare('INSERT INTO lottery_days (day, base) VALUES (?, ?) ON CONFLICT(day) DO NOTHING').bind(day, base).run();
+  return env.DB.prepare('SELECT * FROM lottery_days WHERE day = ?').bind(day).first();
+}
+// Draws every day whose 16:00 has passed and that is not drawn yet.
+let lotCheckedDay = null; // per isolate: today's draw already done
+async function lotDrawPending(env, now = Date.now()) {
+  const today = dayKey(now);
+  if (lotCheckedDay === today) return;
+  const due = await env.DB.prepare('SELECT * FROM lottery_days WHERE drawn_at IS NULL AND day <= ? ORDER BY day').bind(today).all();
+  let allDone = true;
+  for (const d of due.results) {
+    if (now < berlinMs(d.day, LOT_DRAW_H)) { allDone = false; continue; }
+    const tickets = await env.DB.prepare('SELECT id, user_id, name FROM lottery_tickets WHERE day = ? ORDER BY id').bind(d.day).all();
+    const list = tickets.results;
+    if (!list.length) {
+      await env.DB.prepare('UPDATE lottery_days SET drawn_at = ?, prize = 0 WHERE day = ? AND drawn_at IS NULL').bind(now, d.day).run();
+      continue;
+    }
+    const k = randomInt(list.length), w = list[k];
+    const prize = d.base + list.length * LOT_PRICE;
+    // one transaction: mark the draw, pay the winner, leave a message for them
+    await env.DB.batch([
+      env.DB.prepare('UPDATE lottery_days SET drawn_at = ?, winner_id = ?, winner_name = ?, ticket_no = ?, prize = ? WHERE day = ? AND drawn_at IS NULL').bind(now, w.user_id, w.name, k + 1, prize, d.day),
+      env.DB.prepare('UPDATE users SET balance = balance + ?, ver = ver + 1 WHERE id = ? AND changes() = 1').bind(prize, w.user_id),
+      env.DB.prepare("INSERT INTO transfers (from_id, to_id, from_name, to_name, amount, t) SELECT 0, ?, 'Lostopf', ?, ?, ? WHERE changes() = 1").bind(w.user_id, w.name, prize, now),
+    ]);
+  }
+  if (allDone && now >= berlinMs(today, LOT_DRAW_H)) lotCheckedDay = today;
+}
+async function lottery(env, me) {
+  const now = Date.now();
+  await lotDrawPending(env, now);
+  // after the draw the page shows tomorrow's pot (sales start at 08:00)
+  let day = dayKey(now);
+  if (now >= berlinMs(day, LOT_DRAW_H)) day = nextDay(day);
+  if (day < LOT_FIRST_DAY) day = LOT_FIRST_DAY;
+  const d = await lotDay(env, day);
+  const tickets = await env.DB.prepare('SELECT user_id, name FROM lottery_tickets WHERE day = ? ORDER BY id').bind(day).all();
+  const last = await env.DB.prepare('SELECT day, winner_name, ticket_no, prize, sold, base FROM lottery_days WHERE drawn_at IS NOT NULL ORDER BY day DESC LIMIT 1').first();
+  return json({
+    api: true, ok: true, now,
+    lottery: {
+      day, phase: lotPhase(day, now), opensAt: berlinMs(day, LOT_OPEN_H), drawAt: berlinMs(day, LOT_DRAW_H),
+      price: LOT_PRICE, max: LOT_MAX, perUser: LOT_PER_USER, base: d.base, sold: d.sold, pot: d.base + d.sold * LOT_PRICE,
+      mine: tickets.results.filter((t) => t.user_id === me.id).length,
+      tickets: tickets.results.map((t, i) => ({ no: i + 1, name: t.name, mine: t.user_id === me.id })),
+      last: last ? { day: last.day, winner: last.winner_name, no: last.ticket_no, prize: last.prize, sold: last.sold } : null,
+    },
+  });
+}
+async function lotteryBuy(env, req, me) {
+  const { count } = await readJson(req);
+  if (!Number.isInteger(count) || count < 1 || count > LOT_PER_USER) return fail(400, 'count', `1 bis ${LOT_PER_USER} Lose`);
+  const now = Date.now(), day = dayKey(now);
+  const phase = lotPhase(day, now);
+  if (phase !== 'open') return fail(409, 'closed', phase === 'before' ? 'Lose gibt es ab 8:00 Uhr.' : 'Der Verkauf ist für heute vorbei, die Ziehung war um 16:00 Uhr.');
+  await lotDay(env, day);
+  // each ticket: count it (if any are left, the player has fewer than 5 and
+  // enough money), then add the ticket and take the money, all in one transaction
+  const stmts = [];
+  for (let i = 0; i < count; i++) {
+    stmts.push(
+      env.DB.prepare('UPDATE lottery_days SET sold = sold + 1 WHERE day = ? AND drawn_at IS NULL AND sold < ? AND (SELECT COUNT(*) FROM lottery_tickets WHERE day = ? AND user_id = ?) < ? AND (SELECT balance FROM users WHERE id = ?) >= ?')
+        .bind(day, LOT_MAX, day, me.id, LOT_PER_USER, me.id, LOT_PRICE),
+      env.DB.prepare('INSERT INTO lottery_tickets (day, user_id, name, t) SELECT ?, ?, ?, ? WHERE changes() = 1').bind(day, me.id, me.name, now),
+      env.DB.prepare('UPDATE users SET balance = balance - ?, ver = ver + 1 WHERE id = ? AND changes() = 1').bind(LOT_PRICE, me.id),
+    );
+  }
+  const res = await env.DB.batch(stmts);
+  let bought = 0;
+  for (let i = 2; i < res.length; i += 3) bought += res[i].meta.changes;
+  if (!bought) {
+    const d = await env.DB.prepare('SELECT sold FROM lottery_days WHERE day = ?').bind(day).first();
+    const mine = await env.DB.prepare('SELECT COUNT(*) AS n FROM lottery_tickets WHERE day = ? AND user_id = ?').bind(day, me.id).first();
+    if (d.sold >= LOT_MAX) return fail(409, 'soldout', 'Alle Lose für heute sind verkauft.');
+    if (mine.n >= LOT_PER_USER) return fail(409, 'limit', `Du hast schon ${LOT_PER_USER} Lose, mehr gibt es pro Tag nicht.`);
+    return fail(400, 'funds', 'Nicht genug Guthaben für ein Los.');
+  }
+  const u = await env.DB.prepare('SELECT * FROM users WHERE id = ?').bind(me.id).first();
+  return json({ api: true, ok: true, bought, user: publicUser(u) });
+}
+
 // ---------------------------------------------------------------- daily missions
 async function missionClaim(env, req, me) {
   const { i } = await readJson(req);
@@ -954,6 +1041,7 @@ export default {
         if (nameBlocked(me.name)) await banHere(env, req, me, `Seite geöffnet als ${me.name}`);
         if (nameBlocked(me.name) || await ipBlocked(env, req)) return json({ api: true, ok: false, code: 'auth', message: 'Der Zugang von diesem Anschluss ist gesperrt.' }, 200, { 'set-cookie': clearCookie });
         await noteIp(env, req, me);
+        await lotDrawPending(env).catch(() => {});
         return json({ api: true, ok: true, user: publicUser(me), inbox: await inbox(env, me) });
       }
       if (route === 'GET /api/player') return await player(env, url, me);
@@ -973,6 +1061,8 @@ export default {
       if (route === 'POST /api/slots') return await slots(env, req, me);
       if (route === 'POST /api/keno') return await keno(env, req, me);
       if (route === 'POST /api/missions/claim') return await missionClaim(env, req, me);
+      if (route === 'GET /api/lottery') return await lottery(env, me);
+      if (route === 'POST /api/lottery/buy') return await lotteryBuy(env, req, me);
       if (route === 'POST /api/chicken/start') return await chickenStart(env, req, me);
       if (route === 'POST /api/chicken/step') return await chickenStep(env, req, me);
       if (route === 'POST /api/chicken/cashout') return await chickenCashout(env, req, me);
@@ -989,5 +1079,9 @@ export default {
       console.error(e);
       return fail(500, 'server', 'Serverfehler – bitte gleich noch einmal versuchen.');
     }
+  },
+  // cron (see wrangler.toml): the Lostopf draw at 16:00 German time
+  async scheduled(event, env, ctx) {
+    ctx.waitUntil(lotDrawPending(env));
   },
 };

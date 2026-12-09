@@ -19,6 +19,7 @@ import { renderSlots } from './views/slots.js';
 import { renderKeno } from './views/keno.js';
 import { renderChicken } from './views/chicken.js';
 import { renderMissions } from './views/missions.js';
+import { renderLottery } from './views/lottery.js';
 import { renderScratch } from './views/scratch.js';
 import { renderProfile } from './views/profile.js';
 import { renderSettings } from './views/settings.js';
@@ -42,6 +43,7 @@ const ROUTES = {
   keno: { title: 'Keno', icon: 'keno', render: renderKeno, noTab: true },
   scratch: { title: 'Rubbellos', icon: 'scratch', render: renderScratch, noTab: true },
   missions: { title: 'Aufgaben', icon: 'missions', render: renderMissions, noTab: true },
+  lottery: { title: 'Lostopf', icon: 'lottery', render: renderLottery, noTab: true },
   leaderboard: { title: 'Rangliste', icon: 'trophy', render: renderLeaderboard },
   profile: { title: 'Profil', icon: 'profile', render: renderProfile },
   // on phones the settings are reached from the profile page (bottom bar has room for 6)
@@ -283,7 +285,7 @@ function start(state, isNew = false) {
   acc.on((type, data) => {
     if (type === 'change' || type === 'reveal') syncMissions();
     if (type === 'change') { syncWallet(); syncName(); bonusTick(); }
-    if (type === 'gift') { toast(`${data.from} hat dir ${fmtMoney(data.amount)} geschickt!`, 'gold', 6000); sfx.bonus(); }
+    if (type === 'gift') { toast(data.from === 'Lostopf' ? `🎉 Dein Los wurde gezogen! Du hast den Lostopf gewonnen: +${fmtMoney(data.amount)}` : `${data.from} hat dir ${fmtMoney(data.amount)} geschickt!`, 'gold', data.from === 'Lostopf' ? 12000 : 6000); sfx.bonus(); }
     if (type === 'saveerror') toast('Speichern fehlgeschlagen – wird erneut versucht.', 'bad', 4500);
     if (type === 'saved') toast('Gespeichert.', 'good', 1800);
   });

@@ -39,3 +39,8 @@ Karte in `js/games.js` auf live setzen (Live-Spiele stehen in der Lobby automati
 Route in `js/app.js`, Verlaufsanzeige in `roundInfo` (`js/games.js`) und `GAME_NAME` (`js/views/player.js`).
 Auszahlungsquote per Simulation auf 96–99 % prüfen, Tests in `tests/`. Immer **ohne Ton** testen.
 Das Spiel „Drop the Rich“ (Route `freefall`) darf nicht „Drop the Boss“ heißen und keine Original-Grafiken nutzen.
+
+## Lostopf (täglich)
+Verkauf 08:00–16:00 Uhr deutscher Zeit, Ziehung 16:00 Uhr (`js/lottery.js`, Tabellen `lottery_days`/`lottery_tickets`).
+Die Ziehung läuft per Cron (`[triggers]` in `worker/wrangler.toml`, 14:01 und 15:01 UTC wegen Sommer-/Winterzeit)
+und zur Sicherheit auch beim nächsten Seitenaufruf. Der Gewinn kommt als Überweisung von „Lostopf“.

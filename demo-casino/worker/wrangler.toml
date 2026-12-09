@@ -16,3 +16,7 @@ migrations_dir = "migrations"
 
 [observability]
 enabled = true
+
+# Lostopf draw at 16:00 German time (15:00 UTC in winter, 14:00 UTC in summer)
+[triggers]
+crons = ["1 14 * * *", "1 15 * * *"]
