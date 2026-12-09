@@ -23,6 +23,9 @@ const COOKIE = 'lum_s';
 const SESSION_DAYS = 30;
 const PBKDF2_ITER = 10000;
 const MAX_BATCH = 10;
+// Names nobody may register or rename to (compared in lower case).
+const BLOCKED_NAMES = new Set(['luis']);
+const nameBlocked = (n) => BLOCKED_NAMES.has(String(n).trim().toLowerCase());
 const SETTINGS_KEYS = { sound: 'boolean', reduceMotion: 'boolean', risk: 'string', bet: 'number', mines: 'number', ffAnte: 'boolean', ffTurbo: 'boolean', wheelRisk: 'string', rChip: 'number', diceTarget: 'number', diceOver: 'boolean', limboTarget: 'number', slotsTurbo: 'boolean', kenoPicks: 'object', chickenDiff: 'string' };
 
 const enc = new TextEncoder();
@@ -128,6 +131,7 @@ async function register(env, req) {
   const { name = '', pass = '' } = await readJson(req);
   const n = String(name).trim();
   if (!NAME_RE.test(n)) return fail(400, 'name', 'Spielername: 3–20 Zeichen (Buchstaben, Ziffern, _ . -).');
+  if (nameBlocked(n)) return fail(400, 'name', 'Dieser Spielername ist nicht erlaubt.');
   if (String(pass).length < 6 || String(pass).length > 200) return fail(400, 'pass', 'Das Passwort braucht mindestens 6 Zeichen.');
   const exists = await env.DB.prepare('SELECT id FROM users WHERE name_key = ?').bind(n.toLowerCase()).first();
   if (exists) return fail(409, 'taken', 'Dieser Spielername ist schon vergeben.');
@@ -354,6 +358,7 @@ async function rename(env, req, me) {
   const { name = '' } = await readJson(req);
   const n = String(name).trim();
   if (!NAME_RE.test(n)) return fail(400, 'name', '3–20 Zeichen: Buchstaben, Ziffern, _ . -');
+  if (nameBlocked(n)) return fail(400, 'name', 'Dieser Spielername ist nicht erlaubt.');
   if (n.toLowerCase() !== me.name_key) {
     const taken = await env.DB.prepare('SELECT id FROM users WHERE name_key = ?').bind(n.toLowerCase()).first();
     if (taken) return fail(409, 'taken', 'Dieser Spielername ist schon vergeben.');
