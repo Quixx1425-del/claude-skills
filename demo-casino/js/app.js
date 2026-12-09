@@ -20,6 +20,7 @@ import { renderKeno } from './views/keno.js';
 import { renderChicken } from './views/chicken.js';
 import { renderMissions } from './views/missions.js';
 import { renderLottery } from './views/lottery.js';
+import { renderParty, showInvite } from './views/party.js';
 import { renderScratch } from './views/scratch.js';
 import { renderProfile } from './views/profile.js';
 import { renderSettings } from './views/settings.js';
@@ -42,6 +43,7 @@ const ROUTES = {
   chicken: { title: 'Hühnerlauf', icon: 'chicken', render: renderChicken, noTab: true },
   keno: { title: 'Keno', icon: 'keno', render: renderKeno, noTab: true },
   scratch: { title: 'Rubbellos', icon: 'scratch', render: renderScratch, noTab: true },
+  party: { title: 'Party', icon: 'party', render: renderParty, noTab: true },
   missions: { title: 'Aufgaben', icon: 'missions', render: renderMissions, noTab: true },
   lottery: { title: 'Lostopf', icon: 'lottery', render: renderLottery, noTab: true },
   leaderboard: { title: 'Rangliste', icon: 'trophy', render: renderLeaderboard },
@@ -305,9 +307,23 @@ function start(state, isNew = false) {
   for (const g of app.inbox || []) acc.emit('gift', g);
   app.inbox = null;
   // server mode: look for new money and changes from other devices now and then
+  // The server holds this request up to 20 s and answers at once when a party
+  // invitation (or money from a player) arrives; a full refresh at least once a minute.
   if (app.store.mode === 'server') {
-    const poll = setInterval(() => { if (document.visibilityState === 'visible') acc.refresh().catch(() => {}); }, 20000);
-    app.cleanup.push(() => clearInterval(poll));
+    let live = true, since = 0, lastRefresh = Date.now();
+    const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+    app.cleanup.push(() => { live = false; });
+    (async () => {
+      while (live) {
+        if (document.visibilityState !== 'visible' || acc.locked) { await pause(2000); continue; }
+        let d;
+        try { d = await api('party/wait?since=' + since); } catch { await pause(8000); continue; }
+        if (!live) break;
+        for (const inv of d.invites || []) { since = Math.max(since, inv.id); showInvite(app, inv, d.now); }
+        if (d.gifts || Date.now() - lastRefresh > 60000) { lastRefresh = Date.now(); await acc.refresh().catch(() => {}); }
+        if (d.gifts) await pause(3000); // gifts not yet picked up (e.g. a ball still falling): don't ask again at once
+      }
+    })();
   }
   if (isNew) toast('Willkommen! 1.000 $ Startguthaben wurden gutgeschrieben.', 'gold', 4500);
 }

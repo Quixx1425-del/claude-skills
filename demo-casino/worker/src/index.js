@@ -669,6 +669,113 @@ function bookInstant(f, bet, pay, m, round) {
 }
 const betProblem = (bet) => (!Number.isInteger(bet) || bet < MIN_BET ? fail(400, 'min', 'Mindesteinsatz: 0,10 $') : bet > MAX_BET ? fail(400, 'max', 'Höchsteinsatz: 1.000.000 $') : null);
 
+// ---------------------------------------------------------------- party
+// A host invites 1–4 players; an invitation runs out after 15 seconds.
+const PARTY_MAX = 5, INVITE_MS = 15000;
+const inviteStatus = (i, now) => (i.status === 'pending' && now > i.expires ? 'expired' : i.status);
+async function partyOf(env, userId) {
+  const m = await env.DB.prepare('SELECT party_id FROM party_members WHERE user_id = ?').bind(userId).first();
+  return m ? env.DB.prepare('SELECT * FROM parties WHERE id = ?').bind(m.party_id).first() : null;
+}
+async function partyView(env, me) {
+  const now = Date.now();
+  const p = await partyOf(env, me.id);
+  if (!p) return null;
+  const [mem, inv] = await env.DB.batch([
+    env.DB.prepare('SELECT user_id, name, joined FROM party_members WHERE party_id = ? ORDER BY joined').bind(p.id),
+    env.DB.prepare('SELECT id, to_name, created, expires, status FROM party_invites WHERE party_id = ? AND created > ? ORDER BY id DESC LIMIT 12').bind(p.id, now - 60000),
+  ]);
+  return {
+    id: p.id, game: p.game, host: me.id === p.host_id, max: PARTY_MAX,
+    members: mem.results.map((m) => ({ name: m.name, host: m.user_id === p.host_id, me: m.user_id === me.id })),
+    invites: inv.results.map((i) => ({ id: i.id, to: i.to_name, expires: i.expires, status: inviteStatus(i, now) })),
+  };
+}
+async function partyGet(env, me) {
+  return json({ api: true, ok: true, now: Date.now(), party: await partyView(env, me) });
+}
+async function disband(env, partyId) {
+  await env.DB.batch([
+    env.DB.prepare('DELETE FROM party_members WHERE party_id = ?').bind(partyId),
+    env.DB.prepare("UPDATE party_invites SET status = 'cancelled' WHERE party_id = ? AND status = 'pending'").bind(partyId),
+    env.DB.prepare('DELETE FROM parties WHERE id = ?').bind(partyId),
+  ]);
+}
+async function partyInvite(env, req, me) {
+  const { names } = await readJson(req);
+  if (!Array.isArray(names) || !names.length || names.length > PARTY_MAX - 1) return fail(400, 'names', 'Lade 1 bis 4 Spieler ein.');
+  const now = Date.now();
+  let p = await partyOf(env, me.id);
+  if (p && p.host_id !== me.id) return fail(403, 'nohost', 'Nur der Gastgeber kann einladen.');
+  if (!p) {
+    p = await env.DB.prepare('INSERT INTO parties (host_id, created) VALUES (?, ?) RETURNING *').bind(me.id, now).first();
+    await env.DB.prepare('INSERT INTO party_members (user_id, party_id, name, joined) VALUES (?, ?, ?, ?)').bind(me.id, p.id, me.name, now).run();
+  }
+  const [mem, pend] = await env.DB.batch([
+    env.DB.prepare('SELECT user_id FROM party_members WHERE party_id = ?').bind(p.id),
+    env.DB.prepare("SELECT to_id FROM party_invites WHERE party_id = ? AND status = 'pending' AND expires > ?").bind(p.id, now),
+  ]);
+  const inParty = new Set(mem.results.map((m) => m.user_id)), pending = new Set(pend.results.map((i) => i.to_id));
+  let room = PARTY_MAX - inParty.size - pending.size;
+  const sent = [], skipped = [];
+  for (const raw of [...new Set(names.map((n) => String(n).trim().toLowerCase()))]) {
+    const u = await env.DB.prepare('SELECT id, name FROM users WHERE name_key = ?').bind(raw).first();
+    if (!u) { skipped.push(`${raw} (gibt es nicht)`); continue; }
+    if (u.id === me.id || inParty.has(u.id)) { skipped.push(`${u.name} (schon in der Party)`); continue; }
+    if (pending.has(u.id)) { skipped.push(`${u.name} (schon eingeladen)`); continue; }
+    if (room <= 0) { skipped.push(`${u.name} (Party ist voll)`); continue; }
+    await env.DB.prepare('INSERT INTO party_invites (party_id, from_id, from_name, to_id, to_name, created, expires) VALUES (?, ?, ?, ?, ?, ?, ?)').bind(p.id, me.id, me.name, u.id, u.name, now, now + INVITE_MS).run();
+    sent.push(u.name); room--;
+  }
+  return json({ api: true, ok: true, now, sent, skipped, party: await partyView(env, me) });
+}
+async function partyRespond(env, req, me) {
+  const { id, accept } = await readJson(req);
+  const now = Date.now();
+  const inv = await env.DB.prepare('SELECT * FROM party_invites WHERE id = ? AND to_id = ?').bind(id, me.id).first();
+  if (!inv) return fail(404, 'noinvite', 'Diese Einladung gibt es nicht.');
+  if (inviteStatus(inv, now) !== 'pending') return fail(409, 'expired', inviteStatus(inv, now) === 'expired' ? 'Die Einladung ist abgelaufen.' : 'Diese Einladung gilt nicht mehr.');
+  if (!accept) {
+    await env.DB.prepare("UPDATE party_invites SET status = 'declined' WHERE id = ?").bind(id).run();
+    return json({ api: true, ok: true, party: await partyView(env, me) });
+  }
+  const p = await env.DB.prepare('SELECT * FROM parties WHERE id = ?').bind(inv.party_id).first();
+  if (!p) return fail(409, 'gone', 'Diese Party gibt es nicht mehr.');
+  const n = await env.DB.prepare('SELECT COUNT(*) AS n FROM party_members WHERE party_id = ?').bind(p.id).first();
+  if (n.n >= PARTY_MAX) return fail(409, 'full', 'Die Party ist schon voll.');
+  // leave an old party first (a host's old party is closed)
+  const old = await partyOf(env, me.id);
+  if (old && old.id !== p.id) { if (old.host_id === me.id) await disband(env, old.id); else await env.DB.prepare('DELETE FROM party_members WHERE user_id = ?').bind(me.id).run(); }
+  await env.DB.batch([
+    env.DB.prepare('INSERT OR REPLACE INTO party_members (user_id, party_id, name, joined) VALUES (?, ?, ?, ?)').bind(me.id, p.id, me.name, now),
+    env.DB.prepare("UPDATE party_invites SET status = 'accepted' WHERE id = ?").bind(id),
+  ]);
+  return json({ api: true, ok: true, party: await partyView(env, me) });
+}
+async function partyLeave(env, me) {
+  const p = await partyOf(env, me.id);
+  if (p) { if (p.host_id === me.id) await disband(env, p.id); else await env.DB.prepare('DELETE FROM party_members WHERE user_id = ?').bind(me.id).run(); }
+  return json({ api: true, ok: true, party: null });
+}
+// Long poll: answers as soon as there is a new invitation (or money from a
+// player) and otherwise after about 20 seconds. Replaces the page's old
+// 20-second refresh, so it costs no extra requests.
+async function partyWait(env, url, me) {
+  const since = +url.searchParams.get('since') || 0;
+  const end = Date.now() + 20000;
+  for (;;) {
+    const now = Date.now();
+    const [inv, gifts] = await env.DB.batch([
+      env.DB.prepare("SELECT id, from_name, expires FROM party_invites WHERE to_id = ? AND status = 'pending' AND expires > ? AND id > ? ORDER BY id").bind(me.id, now, since),
+      env.DB.prepare('SELECT COUNT(*) AS n FROM transfers WHERE to_id = ? AND seen = 0').bind(me.id),
+    ]);
+    if (inv.results.length || gifts.results[0].n || now > end) {
+      return json({ api: true, ok: true, now, invites: inv.results.map((i) => ({ id: i.id, from: i.from_name, expires: i.expires })), gifts: gifts.results[0].n });
+    }
+    await new Promise((r) => setTimeout(r, 1500));
+  }
+}
+
 // ---------------------------------------------------------------- Lostopf
 // The day's row is created on first use with a random base prize.
 async function lotDay(env, day) {
@@ -1055,6 +1162,11 @@ export default {
         return json({ api: true, ok: true, user: publicUser(me), inbox: await inbox(env, me) });
       }
       if (route === 'GET /api/player') return await player(env, url, me);
+      if (route === 'GET /api/party') return await partyGet(env, me);
+      if (route === 'GET /api/party/wait') return await partyWait(env, url, me);
+      if (route === 'POST /api/party/invite') return await partyInvite(env, req, me);
+      if (route === 'POST /api/party/respond') return await partyRespond(env, req, me);
+      if (route === 'POST /api/party/leave') return await partyLeave(env, me);
       if (route === 'POST /api/send') return await send(env, req, me);
       if (route === 'GET /api/transfers') return await transfers(env, me);
       if (route === 'POST /api/play') return await play(env, req, me);
