@@ -552,12 +552,9 @@ function drawGround(c, t, S) {
   if (ready(GROUND_IMG)) {
     const w = GROUND_IMG.naturalWidth, h = GROUND_IMG.naturalHeight;
     c.fillStyle = '#5d9236'; c.fillRect(-SKY_PAD - 400, G + h - GROUND_LINE - 2, W_WORLD + 2 * SKY_PAD + 800, 900);
-    // the picture, repeated mirrored to the sides for very wide screens
-    for (const k of [-1, 0, 1]) {
-      c.save(); c.translate(GROUND_X + k * w, G - GROUND_LINE);
-      if (k) { c.translate(w, 0); c.scale(-1, 1); }
-      c.drawImage(GROUND_IMG, 0, 0, w, h);
-      c.restore();
+    // the picture simply repeated side by side, over the whole world and the sky pad
+    for (let k = -2; k <= Math.ceil((W_WORLD + SKY_PAD + 600 - GROUND_X) / w); k++) {
+      c.drawImage(GROUND_IMG, GROUND_X + k * w, G - GROUND_LINE, w, h);
     }
   } else drawGroundDrawn(c);
   drawZones(c, t, S);
