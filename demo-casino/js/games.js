@@ -11,6 +11,10 @@ export function roundInfo(r) {
   if (r.g === 'mines') {
     return { game: 'Mines', detail: `${r.mines} ${r.mines === 1 ? 'Mine' : 'Minen'} · ${r.picks} ${r.picks === 1 ? 'Feld' : 'Felder'}`, color: r.pay > 0 ? '#5ff7c4' : '#ff6b86' };
   }
+  if (r.g === 'dice') {
+    const f = (v) => (v / 100).toFixed(2).replace('.', ',');
+    return { game: 'Dice', detail: `${f(r.roll)} · ${r.over ? 'über' : 'unter'} ${f(r.target)}`, color: r.m ? '#3df5b2' : '#ff6b86' };
+  }
   if (r.g === 'roulette') {
     return { game: 'Roulette', detail: `Zahl ${r.n} ${{ red: 'rot', black: 'schwarz', green: 'grün' }[r.color] || ''} · ${r.bets} ${r.bets === 1 ? 'Einsatz' : 'Einsätze'}`, color: r.color === 'red' ? '#e0283f' : r.color === 'green' ? '#12a35a' : '#8a83b2' };
   }
@@ -73,7 +77,7 @@ export const GAMES = [
           (gem ? `<path d="M${x + 24} ${y + 10} l12 12 -12 16 -12 -16z" fill="#8ff0ff"/>` : '') + (bomb ? `<circle cx="${x + 24}" cy="${y + 26}" r="11" fill="#ff3d6e"/><path d="M${x + 30} ${y + 14} l6 -5" stroke="#ffc857" stroke-width="3"/>` : ''); }).join('')}</svg>`,
   },
   {
-    id: 'dice', name: 'Dice', tag: 'Über / Unter', bg: '#2a1638', glow: 'rgba(255,200,87,.5)',
+    id: 'dice', img: '/img/thumb_dice.webp', name: 'Dice', live: true, serverOnly: true, tag: 'Über / Unter · bis 198×', bg: '#2a1638', glow: 'rgba(255,200,87,.5)',
     art: `<svg viewBox="0 0 400 300" aria-hidden="true"><rect width="400" height="300" fill="#2a1638"/>
       <g transform="rotate(-12 150 140)"><rect x="90" y="80" width="120" height="120" rx="24" fill="#fff"/>${[[120, 110], [180, 110], [150, 140], [120, 170], [180, 170]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="10" fill="#2a1638"/>`).join('')}</g>
       <g transform="rotate(14 270 170)"><rect x="220" y="120" width="100" height="100" rx="20" fill="#ffc857"/>${[[245, 145], [295, 195], [270, 170]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="9" fill="#5a3a00"/>`).join('')}</g>

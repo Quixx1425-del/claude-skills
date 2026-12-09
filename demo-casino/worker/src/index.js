@@ -8,6 +8,7 @@ import { MINES_TILES, MINES_MIN, MINES_MAX, minesM100, safeTiles } from '../../j
 import { FF_MODES, generateFall, ffPay, ffCost } from '../../js/freefall-engine.js';
 import { multAt, timeFor, crashPoint, CRASH_MAX } from '../../js/crash-engine.js';
 import { WHEELS, WHEEL_N } from '../../js/wheel-engine.js';
+import { DICE_N, diceWins, diceM100, validTarget as diceValid } from '../../js/dice-engine.js';
 import { validBet as rValid, betPay as rPay, betKey as rKey, MAX_BETS as R_MAX_BETS, colorOf as rColor } from '../../js/roulette-engine.js';
 import { newShoe, startRound, act as bjAct, extraCost, totalBet, totalPay, publicState as publicBJ, handTotal } from '../../js/blackjack-engine.js';
 import {
@@ -18,7 +19,7 @@ const COOKIE = 'lum_s';
 const SESSION_DAYS = 30;
 const PBKDF2_ITER = 10000;
 const MAX_BATCH = 10;
-const SETTINGS_KEYS = { sound: 'boolean', reduceMotion: 'boolean', risk: 'string', bet: 'number', mines: 'number', ffAnte: 'boolean', ffTurbo: 'boolean', wheelRisk: 'string', rChip: 'number' };
+const SETTINGS_KEYS = { sound: 'boolean', reduceMotion: 'boolean', risk: 'string', bet: 'number', mines: 'number', ffAnte: 'boolean', ffTurbo: 'boolean', wheelRisk: 'string', rChip: 'number', diceTarget: 'number', diceOver: 'boolean' };
 
 const enc = new TextEncoder();
 const b64 = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf)));
@@ -545,6 +546,31 @@ async function wheel(env, req, me) {
   return json({ api: true, ok: true, round: r.out, user: publicUser(r.user) });
 }
 
+// ---------------------------------------------------------------- dice
+async function dice(env, req, me) {
+  const { bet, target, over } = await readJson(req);
+  if (typeof over !== 'boolean' || !diceValid(target, over)) return fail(400, 'target', 'Gewinnchance zwischen 0,5 % und 98 % wählen.');
+  if (!Number.isInteger(bet) || bet < MIN_BET) return fail(400, 'min', 'Mindesteinsatz: 0,10 $');
+  if (bet > MAX_BET) return fail(400, 'max', 'Höchsteinsatz: 1.000.000 $');
+  const roll = randomInt(DICE_N), win = diceWins(roll, target, over);
+  const m = win ? diceM100(target, over) : 0, pay = Math.floor((bet * m) / 100);
+  const r = await mutate(env, me.id, (f) => {
+    if (bet > f.balance) return { error: fail(400, 'funds', 'Nicht genug Guthaben für diesen Einsatz.') };
+    f.balance = f.balance - bet + pay;
+    const st = f.stats;
+    st.rounds += 1; st.wagered += bet; st.paid += pay;
+    if (pay > bet) st.wins += 1; else if (pay < bet) st.losses += 1;
+    st.bestWin = Math.max(st.bestWin, pay - bet); st.bestMult = Math.max(st.bestMult, m);
+    const t = Date.now();
+    const round = { id: `d${t.toString(36)}${randomInt(1e9).toString(36)}`, t, g: 'dice', roll, target, over, bet, m, pay, bal: f.balance };
+    f.history.unshift(round);
+    if (f.history.length > HISTORY_CAP) f.history.length = HISTORY_CAP;
+    return round;
+  });
+  if (r.error) return r.error;
+  return json({ api: true, ok: true, round: r.out, user: publicUser(r.user) });
+}
+
 // ---------------------------------------------------------------- roulette
 async function roulette(env, req, me) {
   const { bets } = await readJson(req);
@@ -685,6 +711,7 @@ export default {
       if (route === 'POST /api/crash/start') return await crashStart(env, req, me);
       if (route === 'POST /api/wheel') return await wheel(env, req, me);
       if (route === 'POST /api/roulette') return await roulette(env, req, me);
+      if (route === 'POST /api/dice') return await dice(env, req, me);
       if (route === 'POST /api/crash/wait') return await crashWait(env, req, me);
       if (route === 'POST /api/crash/cashout') return await crashCashout(env, req, me);
       if (route === 'POST /api/blackjack/action') return await bjAction(env, req, me);

@@ -250,6 +250,17 @@ export class RemoteAccount {
     return data.round;
   }
 
+  // Dice: one roll, booked at once; win hidden until reveal().
+  async rollDice(bet, target, over) {
+    this.validateBet(bet);
+    this.reserved += bet; this.emit('change');
+    let data;
+    try { data = await this.serial(() => api('dice', { bet, target, over })); } finally { this.reserved -= bet; }
+    this.pending.set(data.round.id, { pay: data.round.pay, bet: data.round.bet, launched: true });
+    this.apply(data.user); this.emit('change');
+    return data.round;
+  }
+
   launch(roundId) {
     const p = this.pending.get(roundId);
     if (p && !p.launched) { p.launched = true; this.emit('change'); }
