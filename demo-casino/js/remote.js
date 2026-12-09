@@ -80,6 +80,7 @@ export class RemoteAccount {
     this.mines = u.mines || null; // running Mines round (without mine positions)
     this.blackjack = u.blackjack || null; // running blackjack round (without the deck / hidden card)
     this.crash = u.crash || null;          // running crash round (without the crash point)
+    this.tower = u.tower || null;          // running tower round (without the traps)
     this.state = {
       name: u.name, created: u.created, balance: u.balance, lastBonus: u.lastBonus,
       stats: u.stats, history: u.history, settings: { ...(this.state?.settings || {}), ...u.settings, ...(this._dirtySettings || {}) },
@@ -259,6 +260,25 @@ export class RemoteAccount {
     this.pending.set(data.round.id, { pay: data.round.pay, bet: data.round.bet, launched: true });
     this.apply(data.user); this.emit('change');
     return data.round;
+  }
+
+  // Slots: one spin, booked at once; win hidden until reveal().
+  async spinSlots(bet) {
+    this.validateBet(bet);
+    this.reserved += bet; this.emit('change');
+    let data;
+    try { data = await this.serial(() => api('slots', { bet })); } finally { this.reserved -= bet; }
+    this.pending.set(data.round.id, { pay: data.round.pay, bet: data.round.bet, launched: true });
+    this.apply(data.user); this.emit('change');
+    return { round: data.round, grid: data.grid, wins: data.wins };
+  }
+
+  // Tower: action is 'start', 'pick' or 'cashout'. Booked on the server.
+  async towerAction(action, body = {}) {
+    const data = await this.serial(() => api('tower/' + action, body));
+    this.apply(data.user);
+    this.emit('change');
+    return data;
   }
 
   // Limbo: one round, booked at once; win hidden until reveal().

@@ -11,6 +11,13 @@ export function roundInfo(r) {
   if (r.g === 'mines') {
     return { game: 'Mines', detail: `${r.mines} ${r.mines === 1 ? 'Mine' : 'Minen'} · ${r.picks} ${r.picks === 1 ? 'Feld' : 'Felder'}`, color: r.pay > 0 ? '#5ff7c4' : '#ff6b86' };
   }
+  if (r.g === 'slots') {
+    return { game: 'Spielautomat', detail: r.lines ? `${r.lines} ${r.lines === 1 ? 'Gewinnlinie' : 'Gewinnlinien'}` : 'keine Gewinnlinie', color: r.pay > r.bet ? '#ffc857' : r.pay > 0 ? '#5ff7c4' : '#ff6b86' };
+  }
+  if (r.g === 'tower') {
+    const D = { easy: 'Leicht', medium: 'Mittel', hard: 'Schwer', expert: 'Experte', master: 'Meister' };
+    return { game: 'Tower', detail: `${D[r.diff] || ''} · ${r.floors} ${r.floors === 1 ? 'Etage' : 'Etagen'}`, color: r.pay > 0 ? '#5ff7c4' : '#ff6b86' };
+  }
   if (r.g === 'limbo') {
     const x = (v) => (v / 100).toFixed(2).replace('.', ',') + '×';
     return { game: 'Limbo', detail: `${x(r.result)} · Ziel ${x(r.target)}`, color: r.m ? '#3df5b2' : '#ff6b86' };
@@ -63,6 +70,16 @@ export const GAMES = [
       <g transform="translate(205 160) rotate(-14)"><path d="M-8 -6 L-26 -22 M8 -6 L26 -22 M-5 10 L-16 28 M5 10 L16 28" stroke="#d62839" stroke-width="7" stroke-linecap="round"/><rect x="-10" y="-12" width="20" height="26" rx="8" fill="#d62839"/><circle cx="0" cy="-21" r="10" fill="#f7f8ff"/><rect x="-8.5" y="-23" width="17" height="6" rx="3" fill="#3df5b2"/></g>
       <rect x="180" y="214" width="66" height="26" rx="13" fill="rgba(10,9,24,.78)" stroke="#ffc857"/><text x="213" y="232" text-anchor="middle" font-family="Manrope,sans-serif" font-weight="800" font-size="14" fill="#ffc857">$284,50</text>
       <rect x="0" y="270" width="400" height="30" fill="#4fc35e"/><rect x="300" y="180" width="54" height="90" fill="#3a5592"/><path d="M330 268 a32 32 0 0 1 64 0z" fill="#ffc857"/></svg>`,
+  },
+  {
+    id: 'slots', img: '/img/thumb_slots.webp', name: 'Spielautomat', live: true, serverOnly: true, tag: '5 Walzen · 10 Linien · bis 5.000×', bg: '#3a0f2a', glow: 'rgba(255,200,87,.55)',
+    art: `<svg viewBox="0 0 400 300" aria-hidden="true"><rect width="400" height="300" fill="#3a0f2a"/>
+      ${[0, 1, 2].map((i) => `<rect x="${70 + i * 90}" y="90" width="80" height="120" rx="12" fill="#fff8ea"/><text x="${110 + i * 90}" y="172" text-anchor="middle" font-family="Unbounded,sans-serif" font-size="56" font-weight="700" fill="#e0283f">7</text>`).join('')}</svg>`,
+  },
+  {
+    id: 'tower', img: '/img/thumb_tower.webp', name: 'Tower', live: true, serverOnly: true, tag: '9 Etagen · Fallen meiden', bg: '#16233f', glow: 'rgba(61,245,178,.5)',
+    art: `<svg viewBox="0 0 400 300" aria-hidden="true"><rect width="400" height="300" fill="#16233f"/>
+      ${[0, 1, 2, 3, 4].map((r) => [0, 1, 2].map((c) => `<rect x="${125 + c * 52}" y="${40 + r * 46}" width="44" height="38" rx="8" fill="${r === 4 ? '#3df5b2' : '#2b3c66'}"/>`).join('')).join('')}</svg>`,
   },
   {
     id: 'crash', img: '/img/thumb_crash.webp', name: 'Crash', live: true, serverOnly: true, tag: 'Auszahlen vor der Explosion', bg: '#10223a', glow: 'rgba(61,245,178,.5)',
