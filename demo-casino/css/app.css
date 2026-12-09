@@ -636,6 +636,12 @@ p { margin: 0; }
 .c-auto-row .wrap .input { padding-left: 14px; padding-right: 30px; }
 .c-auto-row .wrap .x { left: auto; right: 14px; }
 .quick button[aria-pressed=true] { color: var(--ink); background: var(--surface-3); border-color: var(--line-2); }
+/* ---------- Glücksrad ---------- */
+.w-stage canvas { cursor: pointer; }
+.w-legend { position: absolute; left: 0; right: 0; bottom: 10px; display: flex; justify-content: center; flex-wrap: wrap; gap: 6px; padding: 0 10px; pointer-events: none; }
+.w-legend span { display: flex; align-items: baseline; gap: 6px; padding: 5px 10px; border-radius: 10px; background: rgba(10, 9, 24, .75); border-bottom: 3px solid var(--c); font-size: 12px; }
+.w-legend b { color: var(--ink); } .w-legend small { color: var(--ink-3); font-weight: 700; }
+.seg button.low[aria-pressed=true], .seg button.medium[aria-pressed=true], .seg button.high[aria-pressed=true] { background: var(--surface-3); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }

@@ -11,6 +11,9 @@ export function roundInfo(r) {
   if (r.g === 'mines') {
     return { game: 'Mines', detail: `${r.mines} ${r.mines === 1 ? 'Mine' : 'Minen'} · ${r.picks} ${r.picks === 1 ? 'Feld' : 'Felder'}`, color: r.pay > 0 ? '#5ff7c4' : '#ff6b86' };
   }
+  if (r.g === 'wheel') {
+    return { game: 'Glücksrad', detail: `Risiko ${{ low: 'niedrig', medium: 'mittel', high: 'hoch' }[r.risk] || ''} · Feld ${r.idx + 1}`, color: r.m === 0 ? '#ff6b86' : r.m >= 1000 ? '#ff3d6e' : '#ffc857' };
+  }
   if (r.g === 'crash') {
     const x = (v) => (v / 100).toFixed(2).replace('.', ',') + '×';
     return { game: 'Crash', detail: `Crash bei ${x(r.crash)}` + (r.m ? ` · ausgezahlt ${x(r.m)}` : ''), color: r.m ? '#3df5b2' : '#ff6b86' };
@@ -93,7 +96,7 @@ export const GAMES = [
       <text x="200" y="164" text-anchor="middle" font-family="Unbounded,sans-serif" font-size="34" font-weight="700" fill="#fff">2×</text></svg>`,
   },
   {
-    id: 'wheel', name: 'Wheel', tag: 'Glücksrad', bg: '#2a2010', glow: 'rgba(255,200,87,.5)',
+    id: 'wheel', name: 'Glücksrad', live: true, serverOnly: true, tag: '30 Felder · 3 Risikostufen', bg: '#2a2010', glow: 'rgba(255,200,87,.5)',
     art: `<svg viewBox="0 0 400 300" aria-hidden="true"><rect width="400" height="300" fill="#2a2010"/>
       <g transform="translate(200 158)">${Array.from({ length: 12 }, (_, i) => `<path d="M0 0 L${Math.sin(i * Math.PI / 6) * 112} ${-Math.cos(i * Math.PI / 6) * 112} A112 112 0 0 1 ${Math.sin((i + 1) * Math.PI / 6) * 112} ${-Math.cos((i + 1) * Math.PI / 6) * 112}Z" fill="${['#ffc857', '#ff9a3d', '#3df5b2', '#7c5cff'][i % 4]}" stroke="#2a2010" stroke-width="3"/>`).join('')}
       <circle r="22" fill="#2a2010"/><circle r="10" fill="#ffc857"/></g><path d="M200 34 l-14 -22 h28z" fill="#fff"/></svg>`,

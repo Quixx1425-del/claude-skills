@@ -7,6 +7,7 @@ import { RISKS, buildBoard, simulateDrop, payoutFor } from '../../js/plinko-engi
 import { MINES_TILES, MINES_MIN, MINES_MAX, minesM100, safeTiles } from '../../js/mines-engine.js';
 import { FF_MODES, generateFall, ffPay, ffCost } from '../../js/freefall-engine.js';
 import { multAt, timeFor, crashPoint, CRASH_MAX } from '../../js/crash-engine.js';
+import { WHEELS, WHEEL_N } from '../../js/wheel-engine.js';
 import { newShoe, startRound, act as bjAct, extraCost, totalBet, totalPay, publicState as publicBJ, handTotal } from '../../js/blackjack-engine.js';
 import {
   START_BALANCE, BONUS_AMOUNT, BONUS_INTERVAL, HISTORY_CAP, MIN_BET, MAX_BET, NAME_RE, newAccountState,
@@ -16,7 +17,7 @@ const COOKIE = 'lum_s';
 const SESSION_DAYS = 30;
 const PBKDF2_ITER = 10000;
 const MAX_BATCH = 10;
-const SETTINGS_KEYS = { sound: 'boolean', reduceMotion: 'boolean', risk: 'string', bet: 'number', mines: 'number', ffAnte: 'boolean', ffTurbo: 'boolean' };
+const SETTINGS_KEYS = { sound: 'boolean', reduceMotion: 'boolean', risk: 'string', bet: 'number', mines: 'number', ffAnte: 'boolean', ffTurbo: 'boolean', wheelRisk: 'string' };
 
 const enc = new TextEncoder();
 const b64 = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf)));
@@ -329,6 +330,7 @@ async function settings(env, req, me) {
     for (const [k, type] of Object.entries(SETTINGS_KEYS)) {
       if (typeof body[k] !== type) continue;
       if (k === 'risk' && !RISKS[body[k]]) continue;
+      if (k === 'wheelRisk' && !Object.hasOwn(WHEELS, body[k])) continue;
       if (k === 'bet' && !(Number.isInteger(body[k]) && body[k] >= MIN_BET && body[k] <= MAX_BET)) continue;
       if (k === 'mines' && !(Number.isInteger(body[k]) && body[k] >= MINES_MIN && body[k] <= MINES_MAX)) continue;
       f.settings[k] = body[k];
@@ -517,6 +519,31 @@ async function crashWait(env, req, me) {
   return crashEnd(env, me, String(id || ''), false);
 }
 
+// ---------------------------------------------------------------- wheel
+async function wheel(env, req, me) {
+  const { bet, risk } = await readJson(req);
+  const W = Object.hasOwn(WHEELS, risk) ? WHEELS[risk] : null;
+  if (!W) return fail(400, 'risk', 'Unbekannte Risikostufe');
+  if (!Number.isInteger(bet) || bet < MIN_BET) return fail(400, 'min', 'Mindesteinsatz: 0,10 $');
+  if (bet > MAX_BET) return fail(400, 'max', 'Höchsteinsatz: 1.000.000 $');
+  const idx = randomInt(WHEEL_N), m = W.m100[idx], pay = Math.floor((bet * m) / 100);
+  const r = await mutate(env, me.id, (f) => {
+    if (bet > f.balance) return { error: fail(400, 'funds', 'Nicht genug Guthaben für diesen Einsatz.') };
+    f.balance = f.balance - bet + pay;
+    const st = f.stats;
+    st.rounds += 1; st.wagered += bet; st.paid += pay;
+    if (pay > bet) st.wins += 1; else if (pay < bet) st.losses += 1;
+    st.bestWin = Math.max(st.bestWin, pay - bet); st.bestMult = Math.max(st.bestMult, m);
+    const t = Date.now();
+    const round = { id: `w${t.toString(36)}${randomInt(1e9).toString(36)}`, t, g: 'wheel', risk, idx, bet, m, pay, bal: f.balance };
+    f.history.unshift(round);
+    if (f.history.length > HISTORY_CAP) f.history.length = HISTORY_CAP;
+    return round;
+  });
+  if (r.error) return r.error;
+  return json({ api: true, ok: true, round: r.out, user: publicUser(r.user) });
+}
+
 // ---------------------------------------------------------------- players & transfers
 // Public profile of a player (stats and the last rounds), opened from the ranking.
 async function player(env, url, me) {
@@ -622,6 +649,7 @@ export default {
       if (route === 'POST /api/freefall') return await freefall(env, req, me);
       if (route === 'POST /api/blackjack/start') return await bjStart(env, req, me);
       if (route === 'POST /api/crash/start') return await crashStart(env, req, me);
+      if (route === 'POST /api/wheel') return await wheel(env, req, me);
       if (route === 'POST /api/crash/wait') return await crashWait(env, req, me);
       if (route === 'POST /api/crash/cashout') return await crashCashout(env, req, me);
       if (route === 'POST /api/blackjack/action') return await bjAction(env, req, me);

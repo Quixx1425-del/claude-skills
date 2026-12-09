@@ -227,6 +227,17 @@ export class RemoteAccount {
     return data;
   }
 
+  // Wheel: one spin, booked at once; the win stays hidden until reveal(round.id).
+  async spinWheel(bet, risk) {
+    this.validateBet(bet);
+    this.reserved += bet; this.emit('change');
+    let data;
+    try { data = await this.serial(() => api('wheel', { bet, risk })); } finally { this.reserved -= bet; }
+    this.pending.set(data.round.id, { pay: data.round.pay, bet: data.round.bet, launched: true });
+    this.apply(data.user); this.emit('change');
+    return data.round;
+  }
+
   launch(roundId) {
     const p = this.pending.get(roundId);
     if (p && !p.launched) { p.launched = true; this.emit('change'); }
