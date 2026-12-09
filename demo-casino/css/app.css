@@ -805,3 +805,49 @@ p { margin: 0; }
 .x-foot { margin-top: 12px; padding: 10px; border-radius: 12px; text-align: center; background: rgba(58, 26, 6, .2); color: #3a1a06; font: 800 15px/1.3 var(--font); }
 .x-foot.win { background: #1c1840; color: var(--gold); animation: pop .35s var(--ease); }
 @media (max-width: 720px) { .x-stage { min-height: 0; padding: 12px 8px; } .x-prizes { grid-template-columns: 1fr 1fr; } }
+
+/* ---------- Hühnerlauf ---------- */
+.ch-tabs { margin-bottom: 2px; }
+.ch-manual, .ch-auto { display: grid; gap: 12px; }
+.ch-go { background: var(--surface-3); color: var(--ink); }
+.ch-go:not(:disabled) { background: linear-gradient(180deg, #5ff7c4, #22d494); color: var(--mint-ink); box-shadow: inset 0 -4px 0 rgba(0, 0, 0, .18), 0 10px 26px -12px rgba(61, 245, 178, .8); }
+.ch-go:disabled { opacity: .55; }
+.ch-net { display: flex; align-items: center; font-weight: 800; color: var(--ink-2); }
+.ch-net.pos { color: var(--win); }
+.ch-road { position: relative; flex: 1 1 auto; overflow: hidden; min-height: clamp(360px, calc(100vh - 300px), 560px); background: #23263a; }
+.ch-road.shake { animation: mShake .45s ease; }
+.ch-track { position: absolute; inset: 0 auto 0 0; display: flex; height: 100%; transition: transform .45s var(--ease); }
+.ch-side { position: relative; flex: none; width: var(--sw, 128px); background: repeating-linear-gradient(0deg, #4a4f6a 0 46px, #42465e 46px 48px), #474c66; }
+.ch-side.start .ch-curb, .ch-side.finish::before { content: ""; position: absolute; top: 0; bottom: 0; width: 10px; background: repeating-linear-gradient(0deg, #ffd23f 0 22px, #1a1238 22px 44px); }
+.ch-side.start .ch-curb { right: 0; } .ch-side.finish::before { left: 0; }
+.ch-egg { position: absolute; top: 50%; left: 50%; width: 46px; transform: translate(-50%, -60%); animation: slHit 1s ease-in-out infinite alternate; } .ch-egg svg { width: 100%; display: block; }
+.ch-lane { position: relative; flex: none; width: var(--lw, 108px); height: 100%; overflow: hidden; background: #2b2f45; border-right: 3px dashed rgba(255, 255, 255, .16); }
+.ch-lane:last-of-type { border-right: 0; }
+.ch-hole { position: absolute; left: 50%; top: 50%; width: 62%; aspect-ratio: 1; transform: translate(-50%, -50%); border-radius: 50%; background: repeating-linear-gradient(0deg, #3d4260 0 5px, #343852 5px 9px); box-shadow: inset 0 0 0 4px #1d2034, 0 3px 0 rgba(0, 0, 0, .3); display: grid; place-items: center; }
+.ch-hole span { width: 58%; aspect-ratio: 1; border-radius: 50%; transform: scale(0); transition: transform .3s var(--ease); background: radial-gradient(circle at 38% 32%, #fff3b0, #ffc21a 45%, #c9780a); box-shadow: 0 0 0 3px #8a4b00; }
+.ch-lane.done .ch-hole span { transform: scale(1); }
+.ch-mult { position: absolute; left: 50%; top: calc(50% + 50px); transform: translateX(-50%); padding: 6px 10px; border-radius: 10px; background: #1a1d30; color: var(--ink-2); font: 800 13px/1 var(--font); white-space: nowrap; border: 1px solid rgba(255, 255, 255, .08); }
+.ch-lane.next .ch-mult { background: #3a3478; color: #fff; border-color: rgba(124, 92, 255, .8); }
+.ch-lane.done .ch-mult { background: rgba(61, 245, 178, .16); color: var(--mint); border-color: rgba(61, 245, 178, .5); }
+.ch-lane.lost { background: #3a1c2a; }
+.ch-lane.lost .ch-mult { background: rgba(255, 61, 110, .2); color: var(--loss); }
+.ch-gate { position: absolute; left: 8%; right: 8%; top: 14%; height: 14px; border-radius: 7px; background: repeating-linear-gradient(90deg, #ff5c5c 0 12px, #fff 12px 24px); box-shadow: 0 0 0 2px #1a1238; transform: scaleX(0); transition: transform .3s var(--ease); }
+.ch-lane.done .ch-gate { transform: scaleX(1); }
+.ch-car { position: absolute; left: 50%; top: -120px; width: 58%; transform: translateX(-50%); animation: chCar 1.2s linear forwards; z-index: 2; pointer-events: none; }
+.ch-car svg { width: 100%; height: auto; display: block; filter: drop-shadow(0 8px 6px rgba(0, 0, 0, .35)); }
+@keyframes chCar { to { top: 110%; } }
+.ch-car.hit { animation: chHit .55s cubic-bezier(.3, .1, .6, 1) forwards; }
+@keyframes chHit { to { top: calc(50% - 90px); } }
+.ch-chick { position: absolute; top: 50%; width: 76px; height: 76px; transform: translate(-50%, -62%); transition: left .28s var(--ease); z-index: 3; pointer-events: none; }
+.ch-chick svg { width: 100%; height: 100%; filter: drop-shadow(0 6px 4px rgba(0, 0, 0, .35)); }
+.ch-chick.hop svg { animation: chHop .3s ease-out; }
+@keyframes chHop { 40% { transform: translateY(-22px) scale(1.04, .96); } 100% { transform: none; } }
+.ch-chick.splat svg { animation: chSplat .4s ease-out forwards; }
+@keyframes chSplat { to { transform: translateY(18px) rotate(-90deg) scale(1.1, .5); opacity: .85; filter: grayscale(.6) brightness(.8); } }
+.ch-chick.win svg { animation: chWin .7s ease-in-out 2; }
+@keyframes chWin { 30% { transform: translateY(-26px) rotate(-8deg); } 60% { transform: translateY(0) rotate(6deg); } }
+@media (max-width: 720px) {
+  .ch-road { min-height: 300px; }
+  .ch-chick { width: 60px; height: 60px; }
+  .ch-mult { top: calc(50% + 40px); font-size: 12px; padding: 5px 7px; }
+}

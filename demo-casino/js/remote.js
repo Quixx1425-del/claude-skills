@@ -80,6 +80,7 @@ export class RemoteAccount {
     this.mines = u.mines || null; // running Mines round (without mine positions)
     this.blackjack = u.blackjack || null; // running blackjack round (without the deck / hidden card)
     this.crash = u.crash || null;          // running crash round (without the crash point)
+    this.chicken = u.chicken || null;      // running chicken round (without the car lane)
     this.state = {
       name: u.name, created: u.created, balance: u.balance, lastBonus: u.lastBonus,
       stats: u.stats, history: u.history, settings: { ...(this.state?.settings || {}), ...u.settings, ...(this._dirtySettings || {}) },
@@ -280,6 +281,17 @@ export class RemoteAccount {
     try { data = await this.serial(() => api(path, { bet, ...body })); } finally { this.reserved -= bet; }
     this.pending.set(data.round.id, { pay: data.round.pay, bet: data.round.bet, launched: true });
     this.apply(data.user); this.emit('change');
+    return data;
+  }
+  // Hühnerlauf: 'start', 'step', 'cashout', or 'auto' (a whole round at once,
+  // its win hidden until reveal()).
+  async chickenAction(action, body = {}) {
+    if (action === 'auto') { this.validateBet(body.bet); this.reserved += body.bet; this.emit('change'); }
+    let data;
+    try { data = await this.serial(() => api('chicken/' + action, body)); } finally { if (action === 'auto') this.reserved -= body.bet; }
+    if (action === 'auto' && data.result) this.pending.set(data.result.round.id, { pay: data.result.round.pay, bet: data.result.round.bet, launched: true });
+    this.apply(data.user);
+    this.emit('change');
     return data;
   }
   playKeno(bet, picks) { return this.instant('keno', bet, { picks }); }

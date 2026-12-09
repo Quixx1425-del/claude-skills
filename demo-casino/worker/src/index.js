@@ -11,6 +11,7 @@ import { WHEELS, WHEEL_N } from '../../js/wheel-engine.js';
 import { SLOT_REELS, SLOT_ROWS, pickSymbol, reelTotal, evaluate as slotEval, slotM100, slotPay } from '../../js/slots-engine.js';
 import { KENO_N, KENO_DRAW, KENO_PAY, validPicks, kenoHits } from '../../js/keno-engine.js';
 import { SCRATCH_PRIZES, SCRATCH_WEIGHT_TOTAL, scratchPrize, scratchCard } from '../../js/scratch-engine.js';
+import { CHICKEN_DIFFS, chickenM100, carLane, validChickenDiff } from '../../js/chicken-engine.js';
 import { DICE_N, diceWins, diceM100, validTarget as diceValid } from '../../js/dice-engine.js';
 import { validBet as rValid, betPay as rPay, betKey as rKey, MAX_BETS as R_MAX_BETS, colorOf as rColor } from '../../js/roulette-engine.js';
 import { newShoe, startRound, act as bjAct, extraCost, totalBet, totalPay, publicState as publicBJ, handTotal } from '../../js/blackjack-engine.js';
@@ -22,7 +23,7 @@ const COOKIE = 'lum_s';
 const SESSION_DAYS = 30;
 const PBKDF2_ITER = 10000;
 const MAX_BATCH = 10;
-const SETTINGS_KEYS = { sound: 'boolean', reduceMotion: 'boolean', risk: 'string', bet: 'number', mines: 'number', ffAnte: 'boolean', ffTurbo: 'boolean', wheelRisk: 'string', rChip: 'number', diceTarget: 'number', diceOver: 'boolean', limboTarget: 'number', slotsTurbo: 'boolean', kenoPicks: 'object' };
+const SETTINGS_KEYS = { sound: 'boolean', reduceMotion: 'boolean', risk: 'string', bet: 'number', mines: 'number', ffAnte: 'boolean', ffTurbo: 'boolean', wheelRisk: 'string', rChip: 'number', diceTarget: 'number', diceOver: 'boolean', limboTarget: 'number', slotsTurbo: 'boolean', kenoPicks: 'object', chickenDiff: 'string' };
 
 const enc = new TextEncoder();
 const b64 = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf)));
@@ -81,6 +82,7 @@ function publicUser(u) {
     mines: publicMines(u.game ? JSON.parse(u.game) : null),
     blackjack: publicBJ(u.bj ? JSON.parse(u.bj) : null),
     crash: publicCrash(u.crash ? JSON.parse(u.crash) : null),
+    chicken: publicChicken(u.chicken ? JSON.parse(u.chicken) : null),
   };
 }
 // What the player may see of a running Mines round: never the mine positions.
@@ -92,13 +94,13 @@ function publicMines(g) {
 async function save(env, u, fields) {
   // Optimistic concurrency: only writes if nobody changed the row since we read it.
   const r = await env.DB.prepare(
-    'UPDATE users SET balance = ?, last_bonus = ?, stats = ?, history = ?, settings = ?, name = ?, name_key = ?, game = ?, bj = ?, crash = ?, tower = ?, hilo = ?, ver = ver + 1 WHERE id = ? AND ver = ?',
+    'UPDATE users SET balance = ?, last_bonus = ?, stats = ?, history = ?, settings = ?, name = ?, name_key = ?, game = ?, bj = ?, crash = ?, tower = ?, hilo = ?, chicken = ?, ver = ver + 1 WHERE id = ? AND ver = ?',
   ).bind(fields.balance, fields.lastBonus, JSON.stringify(fields.stats), JSON.stringify(fields.history), JSON.stringify(fields.settings),
-    fields.name, fields.name.toLowerCase(), fields.game ? JSON.stringify(fields.game) : null, fields.bj ? JSON.stringify(fields.bj) : null, fields.crash ? JSON.stringify(fields.crash) : null, fields.tower ? JSON.stringify(fields.tower) : null, fields.hilo ? JSON.stringify(fields.hilo) : null, u.id, u.ver).run();
+    fields.name, fields.name.toLowerCase(), fields.game ? JSON.stringify(fields.game) : null, fields.bj ? JSON.stringify(fields.bj) : null, fields.crash ? JSON.stringify(fields.crash) : null, fields.tower ? JSON.stringify(fields.tower) : null, fields.hilo ? JSON.stringify(fields.hilo) : null, fields.chicken ? JSON.stringify(fields.chicken) : null, u.id, u.ver).run();
   return r.meta.changes === 1;
 }
 function fieldsOf(u) {
-  return { balance: u.balance, lastBonus: u.last_bonus, stats: JSON.parse(u.stats), history: JSON.parse(u.history), settings: JSON.parse(u.settings), name: u.name, game: u.game ? JSON.parse(u.game) : null, bj: u.bj ? JSON.parse(u.bj) : null, crash: u.crash ? JSON.parse(u.crash) : null, tower: u.tower ? JSON.parse(u.tower) : null, hilo: u.hilo ? JSON.parse(u.hilo) : null };
+  return { balance: u.balance, lastBonus: u.last_bonus, stats: JSON.parse(u.stats), history: JSON.parse(u.history), settings: JSON.parse(u.settings), name: u.name, game: u.game ? JSON.parse(u.game) : null, bj: u.bj ? JSON.parse(u.bj) : null, crash: u.crash ? JSON.parse(u.crash) : null, tower: u.tower ? JSON.parse(u.tower) : null, hilo: u.hilo ? JSON.parse(u.hilo) : null, chicken: u.chicken ? JSON.parse(u.chicken) : null };
 }
 // Read-modify-write with retries when another request won the race.
 async function mutate(env, id, fn) {
@@ -110,7 +112,7 @@ async function mutate(env, id, fn) {
     const out = fn(f, u);
     if (out && out.error) return out;
     if (await save(env, u, f)) {
-      const fresh = { ...u, balance: f.balance, last_bonus: f.lastBonus, stats: JSON.stringify(f.stats), history: JSON.stringify(f.history), settings: JSON.stringify(f.settings), name: f.name, game: f.game ? JSON.stringify(f.game) : null, bj: f.bj ? JSON.stringify(f.bj) : null, crash: f.crash ? JSON.stringify(f.crash) : null, tower: f.tower ? JSON.stringify(f.tower) : null, hilo: f.hilo ? JSON.stringify(f.hilo) : null, ver: u.ver + 1 };
+      const fresh = { ...u, balance: f.balance, last_bonus: f.lastBonus, stats: JSON.stringify(f.stats), history: JSON.stringify(f.history), settings: JSON.stringify(f.settings), name: f.name, game: f.game ? JSON.stringify(f.game) : null, bj: f.bj ? JSON.stringify(f.bj) : null, crash: f.crash ? JSON.stringify(f.crash) : null, tower: f.tower ? JSON.stringify(f.tower) : null, hilo: f.hilo ? JSON.stringify(f.hilo) : null, chicken: f.chicken ? JSON.stringify(f.chicken) : null, ver: u.ver + 1 };
       return { user: fresh, out };
     }
   }
@@ -337,6 +339,7 @@ async function settings(env, req, me) {
       if (k === 'risk' && !RISKS[body[k]]) continue;
       if (k === 'wheelRisk' && !Object.hasOwn(WHEELS, body[k])) continue;
       if (k === 'kenoPicks' && !validPicks(body[k])) continue;
+      if (k === 'chickenDiff' && !validChickenDiff(body[k])) continue;
       if (k === 'bet' && !(Number.isInteger(body[k]) && body[k] >= MIN_BET && body[k] <= MAX_BET)) continue;
       if (k === 'mines' && !(Number.isInteger(body[k]) && body[k] >= MINES_MIN && body[k] <= MINES_MAX)) continue;
       f.settings[k] = body[k];
@@ -619,6 +622,92 @@ function bookInstant(f, bet, pay, m, round) {
 }
 const betProblem = (bet) => (!Number.isInteger(bet) || bet < MIN_BET ? fail(400, 'min', 'Mindesteinsatz: 0,10 $') : bet > MAX_BET ? fail(400, 'max', 'Höchsteinsatz: 1.000.000 $') : null);
 
+// ---------------------------------------------------------------- chicken
+// The car lane is drawn at the start and kept secret; the page only learns it
+// when the chicken gets there (or when the round ends).
+const urand = () => crypto.getRandomValues(new Uint32Array(1))[0] / 4294967296;
+function publicChicken(g) {
+  if (!g) return null;
+  return { id: g.id, t: g.t, bet: g.bet, diff: g.diff, lane: g.lane, m: chickenM100(g.diff, g.lane) };
+}
+function chickenRound(f, g, lanes, lost) {
+  const m = lost ? 0 : chickenM100(g.diff, lanes);
+  const pay = lost ? 0 : payoutFor(g.bet, m);
+  f.balance += pay;
+  const st = f.stats;
+  st.rounds += 1; st.paid += pay;
+  if (pay > g.bet) st.wins += 1; else if (pay < g.bet) st.losses += 1;
+  st.bestWin = Math.max(st.bestWin, pay - g.bet);
+  st.bestMult = Math.max(st.bestMult, m);
+  const round = { id: g.id, t: Date.now(), g: 'chicken', diff: g.diff, lanes, bet: g.bet, m, pay, bal: f.balance };
+  f.history.unshift(round);
+  if (f.history.length > HISTORY_CAP) f.history.length = HISTORY_CAP;
+  return { round, lost, car: g.car };
+}
+async function chickenStart(env, req, me) {
+  const { bet, diff } = await readJson(req);
+  if (!validChickenDiff(diff)) return fail(400, 'diff', 'Unbekannte Schwierigkeit');
+  const bad = betProblem(bet); if (bad) return bad;
+  const car = carLane(diff, urand);
+  const r = await mutate(env, me.id, (f) => {
+    if (f.chicken) return { error: fail(409, 'active', 'Es läuft bereits eine Runde.') };
+    if (bet > f.balance) return { error: fail(400, 'funds', 'Nicht genug Guthaben für diesen Einsatz.') };
+    f.balance -= bet;
+    f.stats.wagered += bet;
+    const t = Date.now();
+    f.chicken = { id: `c${t.toString(36)}${randomInt(1e9).toString(36)}`, t, bet, diff, car, lane: 0 };
+    return true;
+  });
+  if (r.error) return r.error;
+  return json({ api: true, ok: true, user: publicUser(r.user) });
+}
+async function chickenStep(env, req, me) {
+  const { id } = await readJson(req);
+  const r = await mutate(env, me.id, (f) => {
+    const g = f.chicken;
+    if (!g || (id && id !== g.id)) return { error: fail(409, 'nogame', 'Keine laufende Runde.') };
+    const next = g.lane + 1;
+    if (next === g.car) { f.chicken = null; return chickenRound(f, g, next, true); }
+    g.lane = next;
+    // all lanes crossed: paid out at once
+    if (next >= CHICKEN_DIFFS[g.diff].lanes) { f.chicken = null; return chickenRound(f, g, next, false); }
+    return { safe: true };
+  });
+  if (r.error) return r.error;
+  return json({ api: true, ok: true, result: r.out.round ? r.out : null, user: publicUser(r.user) });
+}
+async function chickenCashout(env, req, me) {
+  const { id } = await readJson(req);
+  const r = await mutate(env, me.id, (f) => {
+    const g = f.chicken;
+    if (!g || (id && id !== g.id)) return { error: fail(409, 'nogame', 'Keine laufende Runde.') };
+    if (!g.lane) return { error: fail(400, 'nostep', 'Lauf zuerst mindestens eine Spur.') };
+    f.chicken = null;
+    return chickenRound(f, g, g.lane, false);
+  });
+  if (r.error) return r.error;
+  return json({ api: true, ok: true, result: r.out, user: publicUser(r.user) });
+}
+// Auto mode: one whole round in one request, cashing out after `steps` lanes.
+async function chickenAuto(env, req, me) {
+  const { bet, diff, steps } = await readJson(req);
+  if (!validChickenDiff(diff)) return fail(400, 'diff', 'Unbekannte Schwierigkeit');
+  if (!Number.isInteger(steps) || steps < 1 || steps > CHICKEN_DIFFS[diff].lanes) return fail(400, 'steps', `Schritte: 1 bis ${CHICKEN_DIFFS[diff].lanes}`);
+  const bad = betProblem(bet); if (bad) return bad;
+  const car = carLane(diff, urand);
+  const r = await mutate(env, me.id, (f) => {
+    if (f.chicken) return { error: fail(409, 'active', 'Beende zuerst die laufende Runde.') };
+    if (bet > f.balance) return { error: fail(400, 'funds', 'Nicht genug Guthaben für diesen Einsatz.') };
+    f.balance -= bet;
+    f.stats.wagered += bet;
+    const t = Date.now();
+    const g = { id: `c${t.toString(36)}${randomInt(1e9).toString(36)}`, t, bet, diff, car };
+    return car <= steps ? chickenRound(f, g, car, true) : chickenRound(f, g, steps, false);
+  });
+  if (r.error) return r.error;
+  return json({ api: true, ok: true, result: r.out, user: publicUser(r.user) });
+}
+
 // ---------------------------------------------------------------- keno
 async function keno(env, req, me) {
   const { bet, picks } = await readJson(req);
@@ -813,6 +902,10 @@ export default {
       if (route === 'POST /api/dice') return await dice(env, req, me);
       if (route === 'POST /api/slots') return await slots(env, req, me);
       if (route === 'POST /api/keno') return await keno(env, req, me);
+      if (route === 'POST /api/chicken/start') return await chickenStart(env, req, me);
+      if (route === 'POST /api/chicken/step') return await chickenStep(env, req, me);
+      if (route === 'POST /api/chicken/cashout') return await chickenCashout(env, req, me);
+      if (route === 'POST /api/chicken/auto') return await chickenAuto(env, req, me);
       if (route === 'POST /api/scratch') return await scratch(env, req, me);
       if (route === 'POST /api/limbo') return await limbo(env, req, me);
       if (route === 'POST /api/crash/wait') return await crashWait(env, req, me);
