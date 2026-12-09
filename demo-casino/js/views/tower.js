@@ -131,7 +131,7 @@ export function renderTower(app) {
     const fl = Array.from({ length: TOWER_FLOORS }, (_, i) => i + 1);
     $('#t-info', el).innerHTML = `
       <p>Wähle Einsatz und Schwierigkeit und starte das Spiel. Der Turm hat <b>9 Etagen</b>. Auf jeder Etage gibt es mehrere Türen, hinter einigen lauert eine Falle. Wählst du eine sichere Tür, steigst du eine Etage höher und dein Multiplikator wächst. Du kannst jederzeit auszahlen: <b>Auszahlung = Einsatz × aktueller Multiplikator</b>. Erwischst du eine Falle, ist der Einsatz verloren. Oben angekommen wird automatisch ausgezahlt.</p>
-      <p>Schwierigkeiten: ${DIFF_KEYS.map((k) => `<b>${TOWER_DIFFS[k].label}</b> ${TOWER_DIFFS[k].cols} Türen / ${TOWER_DIFFS[k].traps} ${TOWER_DIFFS[k].traps === 1 ? 'Falle' : 'Fallen'}`).join(', ')}. Die Fallen legt der Server mit einem kryptografischen Zufallsgenerator fest, bevor du die erste Tür wählst, und zeigt sie erst am Ende. Multiplikator = faire Quote abzüglich 1 % (Auszahlungsquote 99 %).</p>
+      <p>Schwierigkeiten: ${DIFF_KEYS.map((k) => `<b>${TOWER_DIFFS[k].label}</b> ${TOWER_DIFFS[k].cols} Türen / ${TOWER_DIFFS[k].traps} ${TOWER_DIFFS[k].traps === 1 ? 'Falle' : 'Fallen'}`).join(', ')}. Die Fallen legt der Server mit einem kryptografischen Zufallsgenerator fest, bevor du die erste Tür wählst, und zeigt sie erst am Ende. Pro Etage wird die faire Quote um 3 % gekürzt (Auszahlungsquote 97 % nach einer Etage, 76 % ganz oben).</p>
       <h3>${d.label}: Multiplikator nach Etagen</h3>
       <div class="ptable"><table><tr><th>Etage</th>${fl.map((k) => `<td>${k}</td>`).join('')}</tr>
       <tr><th>Multiplikator</th>${fl.map((k) => `<td>${fmtMult(towerM100(dk, k))}</td>`).join('')}</tr></table></div>`;

@@ -11,7 +11,6 @@ import { WHEELS, WHEEL_N } from '../../js/wheel-engine.js';
 import { SLOT_REELS, SLOT_ROWS, pickSymbol, reelTotal, evaluate as slotEval, slotM100, slotPay } from '../../js/slots-engine.js';
 import { TOWER_FLOORS, TOWER_DIFFS, towerM100, validDiff as towerValid } from '../../js/tower-engine.js';
 import { KENO_N, KENO_DRAW, KENO_PAY, validPicks, kenoHits } from '../../js/keno-engine.js';
-import { HILO_RANKS, HILO_GUESSES, hiloWins, hiloOdds, hiloM100 } from '../../js/hilo-engine.js';
 import { SCRATCH_PRIZES, SCRATCH_WEIGHT_TOTAL, scratchPrize, scratchCard } from '../../js/scratch-engine.js';
 import { DICE_N, diceWins, diceM100, validTarget as diceValid } from '../../js/dice-engine.js';
 import { validBet as rValid, betPay as rPay, betKey as rKey, MAX_BETS as R_MAX_BETS, colorOf as rColor } from '../../js/roulette-engine.js';
@@ -84,7 +83,6 @@ function publicUser(u) {
     blackjack: publicBJ(u.bj ? JSON.parse(u.bj) : null),
     crash: publicCrash(u.crash ? JSON.parse(u.crash) : null),
     tower: publicTower(u.tower ? JSON.parse(u.tower) : null),
-    hilo: publicHilo(u.hilo ? JSON.parse(u.hilo) : null),
   };
 }
 // What the player may see of a running Mines round: never the mine positions.
@@ -729,69 +727,6 @@ async function scratch(env, req, me) {
   return json({ api: true, ok: true, round: r.out, cells, user: publicUser(r.user) });
 }
 
-// ---------------------------------------------------------------- hi-lo
-const drawCard = () => ({ r: randomInt(HILO_RANKS) + 1, s: randomInt(4) });
-function publicHilo(g) {
-  if (!g) return null;
-  return { id: g.id, t: g.t, bet: g.bet, card: g.card, prod: g.prod, steps: g.steps, trail: g.trail, m: g.steps ? hiloM100(g.prod) : 0 };
-}
-function endHilo(f, lost) {
-  const g = f.hilo;
-  const m = lost ? 0 : hiloM100(g.prod);
-  const pay = lost ? 0 : payoutFor(g.bet, m);
-  f.balance += pay;
-  const st = f.stats;
-  st.rounds += 1; st.paid += pay;
-  if (pay > g.bet) st.wins += 1; else if (pay < g.bet) st.losses += 1;
-  st.bestWin = Math.max(st.bestWin, pay - g.bet);
-  st.bestMult = Math.max(st.bestMult, m);
-  const round = { id: g.id, t: Date.now(), g: 'hilo', steps: g.steps, bet: g.bet, m, pay, bal: f.balance };
-  f.history.unshift(round);
-  if (f.history.length > HISTORY_CAP) f.history.length = HISTORY_CAP;
-  f.hilo = null;
-  return { round, lost, card: g.card, trail: g.trail };
-}
-async function hiloStart(env, req, me) {
-  const { bet } = await readJson(req);
-  const bad = betProblem(bet); if (bad) return bad;
-  const r = await mutate(env, me.id, (f) => {
-    if (f.hilo) return { error: fail(409, 'active', 'Es läuft bereits eine Runde.') };
-    if (bet > f.balance) return { error: fail(400, 'funds', 'Nicht genug Guthaben für diesen Einsatz.') };
-    f.balance -= bet;
-    f.stats.wagered += bet;
-    const t = Date.now();
-    f.hilo = { id: `h${t.toString(36)}${randomInt(1e9).toString(36)}`, t, bet, card: drawCard(), prod: 1, steps: 0, trail: [] };
-    return true;
-  });
-  if (r.error) return r.error;
-  return json({ api: true, ok: true, user: publicUser(r.user) });
-}
-async function hiloAction(env, req, me) {
-  const { id, guess } = await readJson(req);
-  if (guess !== 'skip' && guess !== 'cashout' && !HILO_GUESSES.includes(guess)) return fail(400, 'guess', 'Ungültiger Tipp');
-  const next = drawCard();
-  const r = await mutate(env, me.id, (f) => {
-    const g = f.hilo;
-    if (!g || (id && id !== g.id)) return { error: fail(409, 'nogame', 'Keine laufende Runde.') };
-    if (guess === 'cashout') {
-      if (!g.steps) return { error: fail(400, 'nostep', 'Rate zuerst mindestens einmal richtig.') };
-      return endHilo(f, false);
-    }
-    const c = g.card.r;
-    g.trail.push({ ...g.card, guess });
-    if (g.trail.length > 60) g.trail.shift();
-    g.card = next;
-    if (guess === 'skip') return { ok: true };
-    if (!hiloWins(guess, c, next.r)) return endHilo(f, true);
-    g.prod = (g.prod * HILO_RANKS) / hiloOdds(guess, c);
-    g.steps += 1;
-    if (hiloM100(g.prod) >= 100000000) return endHilo(f, false); // cap reached: paid out
-    return { ok: true };
-  });
-  if (r.error) return r.error;
-  return json({ api: true, ok: true, result: r.out.round ? r.out : null, user: publicUser(r.user) });
-}
-
 // ---------------------------------------------------------------- dice
 async function dice(env, req, me) {
   const { bet, target, over } = await readJson(req);
@@ -961,8 +896,6 @@ export default {
       if (route === 'POST /api/slots') return await slots(env, req, me);
       if (route === 'POST /api/keno') return await keno(env, req, me);
       if (route === 'POST /api/scratch') return await scratch(env, req, me);
-      if (route === 'POST /api/hilo/start') return await hiloStart(env, req, me);
-      if (route === 'POST /api/hilo/action') return await hiloAction(env, req, me);
       if (route === 'POST /api/tower/start') return await towerStart(env, req, me);
       if (route === 'POST /api/tower/pick') return await towerPick(env, req, me);
       if (route === 'POST /api/tower/cashout') return await towerCashout(env, req, me);

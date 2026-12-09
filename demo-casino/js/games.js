@@ -85,10 +85,6 @@ export const GAMES = [
     art: `<svg viewBox="0 0 400 300" aria-hidden="true"><rect width="400" height="300" fill="#102a3a"/></svg>`,
   },
   {
-    id: 'hilo', img: '/img/thumb_hilo.webp', name: 'Hi-Lo', live: true, serverOnly: true, tag: 'Höher oder tiefer?', bg: '#0f2a1d', glow: 'rgba(61,245,178,.5)',
-    art: `<svg viewBox="0 0 400 300" aria-hidden="true"><rect width="400" height="300" fill="#0f2a1d"/></svg>`,
-  },
-  {
     id: 'scratch', img: '/img/thumb_scratch.webp', name: 'Rubbellos', live: true, serverOnly: true, tag: '3 gleiche · bis 1.000×', bg: '#3a2a0f', glow: 'rgba(255,200,87,.55)',
     art: `<svg viewBox="0 0 400 300" aria-hidden="true"><rect width="400" height="300" fill="#3a2a0f"/></svg>`,
   },
