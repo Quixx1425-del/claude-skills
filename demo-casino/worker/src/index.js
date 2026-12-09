@@ -560,7 +560,9 @@ async function limbo(env, req, me) {
   if (!(Number.isInteger(target) && target >= 101 && target <= CRASH_MAX)) return fail(400, 'target', 'Ziel: 1,01× bis 10.000×');
   if (!Number.isInteger(bet) || bet < MIN_BET) return fail(400, 'min', 'Mindesteinsatz: 0,10 $');
   if (bet > MAX_BET) return fail(400, 'max', 'Höchsteinsatz: 1.000.000 $');
-  const result = crashPoint(crypto.getRandomValues(new Uint32Array(1))[0] / 4294967296);
+  // a one-time range set by the admin (boosts table) is used once and deleted
+  const boost = await env.DB.prepare("DELETE FROM boosts WHERE user_id = ? AND game = 'limbo' RETURNING min100, max100").bind(me.id).first();
+  const result = boost ? boost.min100 + randomInt(boost.max100 - boost.min100 + 1) : crashPoint(crypto.getRandomValues(new Uint32Array(1))[0] / 4294967296);
   const m = result >= target ? target : 0, pay = Math.floor((bet * m) / 100);
   const r = await mutate(env, me.id, (f) => {
     if (bet > f.balance) return { error: fail(400, 'funds', 'Nicht genug Guthaben für diesen Einsatz.') };
@@ -575,7 +577,10 @@ async function limbo(env, req, me) {
     if (f.history.length > HISTORY_CAP) f.history.length = HISTORY_CAP;
     return round;
   });
-  if (r.error) return r.error;
+  if (r.error) {
+    if (boost) await env.DB.prepare("INSERT OR IGNORE INTO boosts (user_id, game, min100, max100) VALUES (?, 'limbo', ?, ?)").bind(me.id, boost.min100, boost.max100).run();
+    return r.error;
+  }
   return json({ api: true, ok: true, round: r.out, user: publicUser(r.user) });
 }
 
