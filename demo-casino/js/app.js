@@ -107,7 +107,7 @@ function renderAuth(kind, notice = '') {
   root.innerHTML = '';
   const el = h(`<div class="auth">
     <section class="auth-art"><canvas aria-hidden="true"></canvas>
-      <a class="brand" href="#" style="position:relative">${ICON.logo}<span><b>Lumora</b><small>DEMO-CASINO</small></span></a>
+      <a class="brand" href="#" style="position:relative">${ICON.logo}<span><b>Lumora</b><small>DEMO-CASINO</small><small class="by">by Oskar</small></span></a>
       <div class="copy"><span class="pill live">Nur virtuelles Geld</span><h1>Spielen ohne Risiko.</h1>
       <p>Ein Casino nur mit Spielgeld: echte Physik, faire Quoten, keine Einzahlungen, keine Auszahlungen.</p></div>
     </section>
@@ -195,7 +195,7 @@ function start(state, isNew = false) {
   root.innerHTML = '';
   const nav = Object.entries(ROUTES).map(([id, r]) => `<a href="#${id}" data-route="${id}">${ICON[r.icon]}<span>${r.title}</span>${['plinko', 'mines', 'freefall', 'blackjack', 'crash', 'wheel', 'roulette', 'dice', 'limbo'].includes(id) ? '<span class="tag">Live</span>' : ''}</a>`);
   const shell = h(`<div class="shell">
-    <aside class="side"><a class="brand" href="#lobby">${ICON.logo}<span><b>Lumora</b><small>DEMO-CASINO</small></span></a>
+    <aside class="side"><a class="brand" href="#lobby">${ICON.logo}<span><b>Lumora</b><small>DEMO-CASINO</small><small class="by">by Oskar</small></span></a>
       <nav class="nav" aria-label="Hauptnavigation">${nav.slice(0, 10).join('')}<div class="sep"></div>${nav.slice(10).join('')}</nav>
       <div class="side-foot"><strong>Nur Spielgeld</strong>Keine Einzahlungen, keine Auszahlungen, kein echtes Geld.</div></aside>
     <div class="main">
