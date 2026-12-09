@@ -32,8 +32,8 @@ const CAM_Y = 0.55;
 const SKY_PAD = 450;      // the sky reaches this far beyond the ground scene on both sides       // he stays at 50 % width, 55 % height of the screen
 // Ground layout: an empty meadow on both sides (where a jump without a bonus
 // lands, well away from everything), the bonus spots in between.
-const ZONE_X = { tramp: 420, truck: 600, tower: 880, dome: 1242 };   // centre of each picture
-const LAND_X = { tramp: 420, truck: 600 - 57, tower: 880, dome: 1242 - 68 }; // where he touches down
+const ZONE_X = { tramp: 420, truck: 625, tower: 880, dome: 1242 };   // centre of each picture
+const LAND_X = { tramp: 420, truck: 625 - 57, tower: 880, dome: 1242 - 68 }; // where he touches down
 const GRASS_X = [60, 135, 1595, 1650];
 const OUT = '#1f1d26';
 const toV = (y) => FF.PLANE_Y + (y - FF.PLANE_Y) * DEPTH_K;   // server depth -> drawn depth
@@ -544,6 +544,7 @@ const GROUND_IMG = loadImg('/img/ground.webp');
 const CAR_IMG = loadImg('/img/zone_car.webp');
 const TOWER_IMG = loadImg('/img/zone_tower.webp');
 const VILLA_IMG = loadImg('/img/zone_villa.webp');
+const MONEY_IMG = loadImg('/img/zone_money.webp');
 const GROUND_LINE = 123, GROUND_X = -150;
 function drawGround(c, t, S) {
   if (ready(GROUND_IMG)) {
@@ -583,16 +584,16 @@ function drawGroundDrawn(c) {
   c.strokeStyle = OUT; c.lineWidth = 3; c.beginPath(); c.moveTo(-400, G); c.lineTo(W_WORLD + 400, G); c.stroke();
 }
 function drawZones(c, t, S) {
-  // golden trampoline
+  // money pile (the player's picture, ×100): he plops into it and bounces out
   {
-    const x = ZONE_X.tramp, y = G - 40, sag = (S.trampSag || 0) * 16;
-    c.lineCap = 'round';
-    c.strokeStyle = OUT; c.lineWidth = 9; c.beginPath(); c.moveTo(x - 36, y + 4); c.lineTo(x - 42, G); c.moveTo(x + 36, y + 4); c.lineTo(x + 42, G); c.stroke();
-    c.strokeStyle = '#d99a1c'; c.lineWidth = 4.5; c.stroke();
-    c.beginPath(); c.moveTo(x - 42, y); c.quadraticCurveTo(x, y + sag * 2, x + 42, y); c.lineTo(x + 42, y + 7); c.quadraticCurveTo(x, y + 7 + sag * 2, x - 42, y + 7); c.closePath();
-    ink(c, '#2a2836', 2);
-    rr(c, x - 48, y - 6, 96, 10, 5); ink(c, '#f2c23a', 2.6);
-    sign(c, x, G - 72, '×100', '#ffd23f');
+    const x = ZONE_X.tramp, H = 86 / (0.93 - 0.04), w = H * 1245 / 659;
+    const squash = 1 - (S.trampSag || 0) * 0.12;
+    if (ready(MONEY_IMG)) {
+      c.save(); c.translate(x, G + 0.07 * H); c.scale(1 + (1 - squash) * 0.5, squash);
+      c.drawImage(MONEY_IMG, -w / 2, -H, w, H);
+      c.restore();
+    }
+    sign(c, x, G - 108, '×100', '#ffd23f');
   }
   // pickup (the player's picture): he lands on the bonnet, the windscreen cracks
   {
@@ -1024,7 +1025,7 @@ export function createFreefallScene(canvas) {
       if (z === 'grass') { burst(S.x, f.end.y, 20, 'dust', ['#c9a76a', '#7fd17f', '#e8d6a8'], 170); S.shake = 0.3; S.vy = -vIn * 0.32; label('GELANDET!', '#ffffff', 24); }
       if (z === 'truck') { S.truckBroken = true; S.shake = 0.55; burst(S.x, f.end.y + 10, 30, 'glass', ['#e8f6ff', '#ffffff', '#8fd3ff'], 280); S.vy = -vIn * 0.55; S.truckBounce = 8; }
       if (z === 'tower') { S.towerBroken = true; S.shake = 0.8; S.showGuy = false; S.vy = 0; burst(S.x, f.end.y, 34, 'debris', ['#ffc83d', '#5e86d6', '#dfe4f0'], 300); }
-      if (z === 'tramp') { S.trampSag = 1; S.vy = -1250; S.flipT = 0; S.flipDir = 1; S.flipBase = 0; S.rot = 0; S.flipDur = 1.1; }
+      if (z === 'tramp') { S.trampSag = 1; S.vy = -1250; S.flipT = 0; S.flipDir = 1; S.flipBase = 0; S.rot = 0; S.flipDur = 1.1; burst(S.x, f.end.y, 26, 'bill', ['#4cbf68'], 420, 260); }
       if (z === 'dome') { S.shake = 0.5; S.vy = -vIn * 0.5; burst(S.x, f.end.y, 44, 'spark', ['#ffd23f', '#fff1b8', '#ffffff'], 320); }
     }
     // tower: he crashes in and is shot out of the hole a moment later
@@ -1041,7 +1042,7 @@ export function createFreefallScene(canvas) {
         if (S.vy > 120 && S.bounces < 3) {
           knock(Math.random() < 0.5 ? -1 : 1, clamp(S.vy / HS, 0.3, 1));
           S.bounces++; S.vy = -S.vy * rest;
-          if (z === 'tramp') { S.trampSag = 1; S.flipT = 0; S.flipDur = 0.7; S.flipDir = -1; }
+          if (z === 'tramp') { S.trampSag = 1; S.flipT = 0; S.flipDur = 0.7; S.flipDir = -1; burst(S.x, f.end.y, 12, 'bill', ['#4cbf68'], 300, 200); }
           if (z === 'truck') S.truckBounce = 5;
         } else S.vy = 0;
       }
@@ -1051,7 +1052,7 @@ export function createFreefallScene(canvas) {
     S.truckBounce = Math.max(0, S.truckBounce - dt * 30);
     const Z = FF_ZONES[z];
     if (z !== 'grass' && !S.banner && S.landT > 0.35) {
-      S.banner = { title: z === 'truck' ? 'SCHEIBE KAPUTT!' : z === 'tower' ? 'BILLIONAIRE TOWER!' : z === 'tramp' ? 'GOLDENES TRAMPOLIN!' : 'LUXUS-VILLA!', sub: Z.flat ? 'JACKPOT 5.000×' : `BONUS ×${Z.mult}`, t: 0 };
+      S.banner = { title: z === 'truck' ? 'SCHEIBE KAPUTT!' : z === 'tower' ? 'BILLIONAIRE TOWER!' : z === 'tramp' ? 'GELDBERG!' : 'LUXUS-VILLA!', sub: Z.flat ? 'JACKPOT 5.000×' : `BONUS ×${Z.mult}`, t: 0 };
       sfx.land(Z.flat ? 100 : Z.mult);
     }
     const p = clamp((S.landT - 0.7) / 1.3, 0, 1);

@@ -81,7 +81,7 @@ export function renderFreefall(app) {
         <tr><th>Wiese</th><td>Zähler × 1</td></tr>
         <tr><th>Pickup (Scheibe kaputt)</th><td>Zähler × 5</td></tr>
         <tr><th>Billionaire Tower</th><td>Zähler × 50</td></tr>
-        <tr><th>Goldenes Trampolin</th><td>Zähler × 100</td></tr>
+        <tr><th>Geldberg</th><td>Zähler × 100</td></tr>
         <tr><th>Luxus-Villa</th><td>5.000× Einsatz (Jackpot)</td></tr>
       </table></div>
       <h3>Bonus-Optionen</h3>

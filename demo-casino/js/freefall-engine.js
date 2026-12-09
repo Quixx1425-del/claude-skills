@@ -37,7 +37,7 @@ export const FF_ZONES = {
   grass: { id: 'grass', label: 'Wiese', mult: 1 },
   truck: { id: 'truck', label: 'Pickup', mult: 5 },
   tower: { id: 'tower', label: 'Billionaire Tower', mult: 50 },
-  tramp: { id: 'tramp', label: 'Goldenes Trampolin', mult: 100 },
+  tramp: { id: 'tramp', label: 'Geldberg', mult: 100 },
   dome: { id: 'dome', label: 'Luxus-Villa', flat: FF.CAP },
 };
 
@@ -161,6 +161,6 @@ export const ffPay = (bet, mb) => Math.floor((bet * mb) / 10000);
 // How a finished jump ended, for result bars and history lists.
 export const FF_END_LABEL = {
   engine: 'Unfall: Triebwerk', bird: 'Unfall: Vogel', cloud: 'Auf Wolke gelandet',
-  grass: 'Wiese', truck: 'Pickup ×5', tower: 'Billionaire Tower ×50', tramp: 'Trampolin ×100', dome: 'Luxus-Villa 5.000×',
+  grass: 'Wiese', truck: 'Pickup ×5', tower: 'Billionaire Tower ×50', tramp: 'Geldberg ×100', dome: 'Luxus-Villa 5.000×',
 };
 export const ffEndLabel = (r) => FF_END_LABEL[r.end === 'cloud' ? 'cloud' : r.zone] || '';
