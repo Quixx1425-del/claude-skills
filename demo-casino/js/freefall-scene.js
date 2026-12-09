@@ -180,6 +180,17 @@ function drawBentSprite(c, img, w, h, hip, neck) {
     c.restore();
   }
 }
+// In space (after the black hole) he is an astronaut with a jetpack (img/guy_space.png).
+const SPACE_IMG = loadImg('/img/guy_space.png');
+const SPACE_H = 112;                       // drawn height, centred a little above the origin
+function drawSpaceGuy(c, pose, t) {
+  if (!(SPACE_IMG && SPACE_IMG.complete && SPACE_IMG.naturalWidth)) { drawGuy(c, pose, t, true); return; }
+  const w = (SPACE_H * SPACE_IMG.naturalWidth) / SPACE_IMG.naturalHeight;
+  const flick = 1 + Math.sin(t * 31) * 0.012;  // the jetpack shakes a little
+  c.save(); c.scale(flick, 2 - flick);
+  c.drawImage(SPACE_IMG, -w / 2, -SPACE_H * 0.58, w, SPACE_H);
+  c.restore();
+}
 function drawGuy(c, pose, t, scarf = false, bend = null) {
   if (GUY_IMG && GUY_IMG.complete && GUY_IMG.naturalWidth) {
     const w = (GUY_H * GUY_IMG.naturalWidth) / GUY_IMG.naturalHeight;
@@ -1365,16 +1376,16 @@ export function createFreefallScene(canvas) {
       c.strokeStyle = 'rgba(255,255,255,.35)'; c.lineWidth = 2;
       for (let i = 0; i < 10; i++) { const x = W / 2 + (((i * 97) % 200) - 100) * k, y = H - ((i * 71 + S.t * 700) % (H + 80)); c.beginPath(); c.moveTo(x, y); c.lineTo(x, y + 30); c.stroke(); }
       c.save(); c.translate(W / 2 + Math.sin(S.t * 3) * 10 * k, H * 0.48); c.scale(k * 1.3, k * 1.3); c.rotate(Math.sin(S.t * 2) * 0.2);
-      drawGuy(c, 'fall', clock, true); c.restore();
-      gameText(c, mult, W / 2, H * 0.48 - 62 * k, 20 * k, 'gold');
-      gameText(c, money, W / 2, H * 0.48 + 62 * k, 20 * k, '#ffffff');
+      drawSpaceGuy(c, 'fall', clock); c.restore();
+      gameText(c, mult, W / 2, H * 0.48 - 100 * k, 20 * k, 'gold');
+      gameText(c, money, W / 2, H * 0.48 + 86 * k, 20 * k, '#ffffff');
     } else if (ph === 'space') {
       c.fillStyle = '#05060b'; c.fillRect(0, 0, W, H);
       stars(1);
       moon(W * 0.2, H * 0.72, 70 * k);
       c.save(); c.translate(W * 0.68 + Math.sin(clock * 1.1) * 40 * k, H * 0.2 + Math.cos(clock * 1.7) * 8 * k); c.scale(k * 1.2, k * 1.2); drawUfo(c, clock); c.restore();
-      c.save(); c.translate(W / 2, H * 0.52 + Math.sin(clock * 1.5) * 6 * k); c.rotate(Math.sin(clock * 0.9) * 0.35); c.scale(k * 1.3, k * 1.3);
-      drawGuy(c, 'flail', clock); c.restore();
+      c.save(); c.translate(W / 2 + Math.sin(clock * 0.7) * 14 * k, H * 0.52 + Math.sin(clock * 1.5) * 8 * k); c.rotate(Math.sin(clock * 0.9) * 0.14); c.scale(k * 1.3, k * 1.3);
+      drawSpaceGuy(c, 'flail', clock); c.restore();
       const pop = 1 + (S.holePop || 0) * 0.06;
       gameText(c, 'SCHWARZES LOCH', W / 2, H * 0.13, 17 * k, '#ffb347');
       gameText(c, 'Multiplikator ' + mult, W / 2, H * 0.22, 24 * k, 'gold');
