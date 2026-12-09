@@ -8,7 +8,7 @@ import { FF, FF_ZONES, FF_EFFECT, rng, counterAt, ffPay } from './freefall-engin
 import { fmtMoney } from './ui.js';
 import { sfx } from './sound.js';
 
-const W_WORLD = 1720;
+const W_WORLD = 2040;
 const DOOR_X = 250;
 const FEET = 30;          // body centre to soles
 const VIEW = 440;         // world px that should fit both ways
@@ -32,9 +32,9 @@ const CAM_Y = 0.55;
 const SKY_PAD = 450;      // the sky reaches this far beyond the ground scene on both sides       // he stays at 50 % width, 55 % height of the screen
 // Ground layout: an empty meadow on both sides (where a jump without a bonus
 // lands, well away from everything), the bonus spots in between.
-const ZONE_X = { tramp: 420, truck: 625, tower: 880, dome: 1242 };   // centre of each picture
-const LAND_X = { tramp: 420, truck: 625 - 57, tower: 880, dome: 1242 - 68 }; // where he touches down
-const GRASS_X = [60, 135, 1595, 1650];
+const ZONE_X = { tramp: 480, truck: 760, tower: 1100, dome: 1530 };   // centre of each picture
+const LAND_X = { tramp: 480, truck: 760 - 57, tower: 1100, dome: 1530 - 68 }; // where he touches down
+const GRASS_X = [60, 135, 1910, 1970];
 const OUT = '#1f1d26';
 const toV = (y) => FF.PLANE_Y + (y - FF.PLANE_Y) * DEPTH_K;   // server depth -> drawn depth
 const toE = (y) => FF.PLANE_Y + (y - FF.PLANE_Y) / DEPTH_K;   // drawn depth -> server depth
