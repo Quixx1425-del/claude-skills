@@ -9,7 +9,6 @@ import { FF_MODES, generateFall, ffPay, ffCost } from '../../js/freefall-engine.
 import { multAt, timeFor, crashPoint, CRASH_MAX } from '../../js/crash-engine.js';
 import { WHEELS, WHEEL_N } from '../../js/wheel-engine.js';
 import { SLOT_REELS, SLOT_ROWS, pickSymbol, reelTotal, evaluate as slotEval, slotM100, slotPay } from '../../js/slots-engine.js';
-import { TOWER_FLOORS, TOWER_DIFFS, towerM100, validDiff as towerValid } from '../../js/tower-engine.js';
 import { KENO_N, KENO_DRAW, KENO_PAY, validPicks, kenoHits } from '../../js/keno-engine.js';
 import { SCRATCH_PRIZES, SCRATCH_WEIGHT_TOTAL, scratchPrize, scratchCard } from '../../js/scratch-engine.js';
 import { DICE_N, diceWins, diceM100, validTarget as diceValid } from '../../js/dice-engine.js';
@@ -23,7 +22,7 @@ const COOKIE = 'lum_s';
 const SESSION_DAYS = 30;
 const PBKDF2_ITER = 10000;
 const MAX_BATCH = 10;
-const SETTINGS_KEYS = { sound: 'boolean', reduceMotion: 'boolean', risk: 'string', bet: 'number', mines: 'number', ffAnte: 'boolean', ffTurbo: 'boolean', wheelRisk: 'string', rChip: 'number', diceTarget: 'number', diceOver: 'boolean', limboTarget: 'number', towerDiff: 'string', slotsTurbo: 'boolean', kenoPicks: 'object' };
+const SETTINGS_KEYS = { sound: 'boolean', reduceMotion: 'boolean', risk: 'string', bet: 'number', mines: 'number', ffAnte: 'boolean', ffTurbo: 'boolean', wheelRisk: 'string', rChip: 'number', diceTarget: 'number', diceOver: 'boolean', limboTarget: 'number', slotsTurbo: 'boolean', kenoPicks: 'object' };
 
 const enc = new TextEncoder();
 const b64 = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf)));
@@ -82,7 +81,6 @@ function publicUser(u) {
     mines: publicMines(u.game ? JSON.parse(u.game) : null),
     blackjack: publicBJ(u.bj ? JSON.parse(u.bj) : null),
     crash: publicCrash(u.crash ? JSON.parse(u.crash) : null),
-    tower: publicTower(u.tower ? JSON.parse(u.tower) : null),
   };
 }
 // What the player may see of a running Mines round: never the mine positions.
@@ -338,7 +336,6 @@ async function settings(env, req, me) {
       if (typeof body[k] !== type) continue;
       if (k === 'risk' && !RISKS[body[k]]) continue;
       if (k === 'wheelRisk' && !Object.hasOwn(WHEELS, body[k])) continue;
-      if (k === 'towerDiff' && !towerValid(body[k])) continue;
       if (k === 'kenoPicks' && !validPicks(body[k])) continue;
       if (k === 'bet' && !(Number.isInteger(body[k]) && body[k] >= MIN_BET && body[k] <= MAX_BET)) continue;
       if (k === 'mines' && !(Number.isInteger(body[k]) && body[k] >= MINES_MIN && body[k] <= MINES_MAX)) continue;
@@ -605,85 +602,6 @@ async function slots(env, req, me) {
   return json({ api: true, ok: true, round: r.out, grid, wins, user: publicUser(r.user) });
 }
 
-// ---------------------------------------------------------------- tower
-// What the player may see of a running tower round: never the trap positions.
-function publicTower(g) {
-  if (!g) return null;
-  return { id: g.id, t: g.t, bet: g.bet, diff: g.diff, picks: g.picks, m: towerM100(g.diff, g.picks.length) };
-}
-function placeTraps(diff) {
-  const d = TOWER_DIFFS[diff];
-  return Array.from({ length: TOWER_FLOORS }, () => {
-    const cols = Array.from({ length: d.cols }, (_, i) => i);
-    for (let i = cols.length - 1; i > 0; i--) { const j = randomInt(i + 1); [cols[i], cols[j]] = [cols[j], cols[i]]; }
-    return cols.slice(0, d.traps).sort((a, b) => a - b);
-  });
-}
-function endTower(f, lostCol) {
-  const g = f.tower;
-  const lost = lostCol !== undefined;
-  const m = lost ? 0 : towerM100(g.diff, g.picks.length);
-  const pay = lost ? 0 : payoutFor(g.bet, m);
-  f.balance += pay;
-  const st = f.stats;
-  st.rounds += 1; st.paid += pay;
-  if (pay > g.bet) st.wins += 1; else if (pay < g.bet) st.losses += 1;
-  st.bestWin = Math.max(st.bestWin, pay - g.bet);
-  st.bestMult = Math.max(st.bestMult, m);
-  const floors = g.picks.length;
-  const round = { id: g.id, t: Date.now(), g: 'tower', diff: g.diff, floors, bet: g.bet, m, pay, bal: f.balance };
-  f.history.unshift(round);
-  if (f.history.length > HISTORY_CAP) f.history.length = HISTORY_CAP;
-  f.tower = null;
-  if (lost) g.picks.push(lostCol);
-  return { round, lost, traps: g.traps, picks: g.picks };
-}
-async function towerStart(env, req, me) {
-  const { bet, diff } = await readJson(req);
-  if (!towerValid(diff)) return fail(400, 'diff', 'Unbekannte Schwierigkeit');
-  if (!Number.isInteger(bet) || bet < MIN_BET) return fail(400, 'min', 'Mindesteinsatz: 0,10 $');
-  if (bet > MAX_BET) return fail(400, 'max', 'Höchsteinsatz: 1.000.000 $');
-  const traps = placeTraps(diff);
-  const r = await mutate(env, me.id, (f) => {
-    if (f.tower) return { error: fail(409, 'active', 'Es läuft bereits eine Runde.') };
-    if (bet > f.balance) return { error: fail(400, 'funds', 'Nicht genug Guthaben für diesen Einsatz.') };
-    f.balance -= bet;
-    f.stats.wagered += bet;
-    const t = Date.now();
-    f.tower = { id: `t${t.toString(36)}${randomInt(1e9).toString(36)}`, t, bet, diff, traps, picks: [] };
-    return true;
-  });
-  if (r.error) return r.error;
-  return json({ api: true, ok: true, user: publicUser(r.user) });
-}
-async function towerPick(env, req, me) {
-  const { col, id } = await readJson(req);
-  const r = await mutate(env, me.id, (f) => {
-    const g = f.tower;
-    if (!g || (id && id !== g.id)) return { error: fail(409, 'nogame', 'Keine laufende Runde.') };
-    if (!Number.isInteger(col) || col < 0 || col >= TOWER_DIFFS[g.diff].cols) return { error: fail(400, 'col', 'Ungültiges Feld') };
-    const floor = g.picks.length;
-    if (g.traps[floor].includes(col)) return endTower(f, col);
-    g.picks.push(col);
-    // Top floor reached: cash out automatically.
-    if (g.picks.length === TOWER_FLOORS) return endTower(f);
-    return { safe: true };
-  });
-  if (r.error) return r.error;
-  return json({ api: true, ok: true, result: r.out.round ? r.out : null, user: publicUser(r.user) });
-}
-async function towerCashout(env, req, me) {
-  const { id } = await readJson(req);
-  const r = await mutate(env, me.id, (f) => {
-    const g = f.tower;
-    if (!g || (id && id !== g.id)) return { error: fail(409, 'nogame', 'Keine laufende Runde.') };
-    if (!g.picks.length) return { error: fail(400, 'nopick', 'Steig zuerst mindestens eine Etage hoch.') };
-    return endTower(f);
-  });
-  if (r.error) return r.error;
-  return json({ api: true, ok: true, result: r.out, user: publicUser(r.user) });
-}
-
 // ---------------------------------------------------------------- shared
 // Books an instant round (bet and win at once) and adds it to the history.
 function bookInstant(f, bet, pay, m, round) {
@@ -896,9 +814,6 @@ export default {
       if (route === 'POST /api/slots') return await slots(env, req, me);
       if (route === 'POST /api/keno') return await keno(env, req, me);
       if (route === 'POST /api/scratch') return await scratch(env, req, me);
-      if (route === 'POST /api/tower/start') return await towerStart(env, req, me);
-      if (route === 'POST /api/tower/pick') return await towerPick(env, req, me);
-      if (route === 'POST /api/tower/cashout') return await towerCashout(env, req, me);
       if (route === 'POST /api/limbo') return await limbo(env, req, me);
       if (route === 'POST /api/crash/wait') return await crashWait(env, req, me);
       if (route === 'POST /api/crash/cashout') return await crashCashout(env, req, me);

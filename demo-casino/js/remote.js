@@ -80,7 +80,6 @@ export class RemoteAccount {
     this.mines = u.mines || null; // running Mines round (without mine positions)
     this.blackjack = u.blackjack || null; // running blackjack round (without the deck / hidden card)
     this.crash = u.crash || null;          // running crash round (without the crash point)
-    this.tower = u.tower || null;          // running tower round (without the traps)
     this.state = {
       name: u.name, created: u.created, balance: u.balance, lastBonus: u.lastBonus,
       stats: u.stats, history: u.history, settings: { ...(this.state?.settings || {}), ...u.settings, ...(this._dirtySettings || {}) },
@@ -285,14 +284,6 @@ export class RemoteAccount {
   }
   playKeno(bet, picks) { return this.instant('keno', bet, { picks }); }
   buyScratch(bet) { return this.instant('scratch', bet, {}); }
-
-  // Tower: action is 'start', 'pick' or 'cashout'. Booked on the server.
-  async towerAction(action, body = {}) {
-    const data = await this.serial(() => api('tower/' + action, body));
-    this.apply(data.user);
-    this.emit('change');
-    return data;
-  }
 
   // Limbo: one round, booked at once; win hidden until reveal().
   async playLimbo(bet, target) {

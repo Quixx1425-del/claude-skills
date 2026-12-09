@@ -94,11 +94,6 @@ export const GAMES = [
       ${[0, 1, 2].map((i) => `<rect x="${70 + i * 90}" y="90" width="80" height="120" rx="12" fill="#fff8ea"/><text x="${110 + i * 90}" y="172" text-anchor="middle" font-family="Unbounded,sans-serif" font-size="56" font-weight="700" fill="#e0283f">7</text>`).join('')}</svg>`,
   },
   {
-    id: 'tower', img: '/img/thumb_tower.webp', name: 'Tower', live: true, serverOnly: true, tag: '9 Etagen · Fallen meiden', bg: '#16233f', glow: 'rgba(61,245,178,.5)',
-    art: `<svg viewBox="0 0 400 300" aria-hidden="true"><rect width="400" height="300" fill="#16233f"/>
-      ${[0, 1, 2, 3, 4].map((r) => [0, 1, 2].map((c) => `<rect x="${125 + c * 52}" y="${40 + r * 46}" width="44" height="38" rx="8" fill="${r === 4 ? '#3df5b2' : '#2b3c66'}"/>`).join('')).join('')}</svg>`,
-  },
-  {
     id: 'crash', img: '/img/thumb_crash.webp', name: 'Crash', live: true, serverOnly: true, tag: 'Auszahlen vor der Explosion', bg: '#10223a', glow: 'rgba(61,245,178,.5)',
     art: `<svg viewBox="0 0 400 300" aria-hidden="true"><defs><linearGradient id="cr-a" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#3df5b2" stop-opacity="0"/><stop offset="1" stop-color="#3df5b2" stop-opacity=".35"/></linearGradient></defs>
       <rect width="400" height="300" fill="#10223a"/>${[60, 120, 180, 240].map((y) => `<line x1="30" x2="370" y1="${y}" y2="${y}" stroke="#fff" opacity=".05"/>`).join('')}
