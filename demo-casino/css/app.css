@@ -642,6 +642,40 @@ p { margin: 0; }
 .w-legend span { display: flex; align-items: baseline; gap: 6px; padding: 5px 10px; border-radius: 10px; background: rgba(10, 9, 24, .75); border-bottom: 3px solid var(--c); font-size: 12px; }
 .w-legend b { color: var(--ink); } .w-legend small { color: var(--ink-3); font-weight: 700; }
 .seg button.low[aria-pressed=true], .seg button.medium[aria-pressed=true], .seg button.high[aria-pressed=true] { background: var(--surface-3); }
+/* ---------- Roulette ---------- */
+.r-stage { position: relative; height: clamp(230px, 34vh, 340px); background: radial-gradient(70% 90% at 50% 50%, #1d7a55, #0b3a28); }
+.r-wheel { position: absolute; inset: 0; width: 100%; height: 100%; }
+.r-last { display: flex; gap: 5px; overflow: hidden; justify-content: flex-end; min-width: 0; }
+.r-ball { flex: none; display: inline-grid; place-items: center; min-width: 26px; height: 26px; padding: 0 5px; border-radius: 99px; font-weight: 800; font-size: 12px; color: #fff; }
+.r-ball.red { background: #e0283f; } .r-ball.black { background: #1b1a24; border: 1px solid rgba(255, 255, 255, .2); } .r-ball.green { background: #12a35a; }
+.r-tablewrap { padding: 14px; background: #0f4a33; overflow-x: auto; }
+.r-table { display: grid; grid-template-columns: minmax(34px, .8fr) minmax(0, 13fr); grid-template-rows: auto auto auto; gap: 4px; min-width: 520px; }
+.r-zero { grid-row: 1; } .r-zero .r-cell { height: 100%; }
+.r-nums { display: grid; grid-template-columns: repeat(13, minmax(0, 1fr)); gap: 4px; }
+.r-dozens { grid-column: 2; display: grid; grid-template-columns: repeat(3, 1fr) .25fr; gap: 4px; }
+.r-dozens::after { content: ""; }
+.r-outs { grid-column: 2; display: grid; grid-template-columns: repeat(6, 1fr) .25fr; gap: 4px; }
+.r-outs::after { content: ""; }
+.r-cell { position: relative; min-height: 40px; border: 2px solid rgba(255, 255, 255, .55); border-radius: 6px; background: transparent; color: #fff; font-weight: 800; font-size: 14px; padding: 0; transition: transform .1s, box-shadow .2s, background .2s; }
+.r-cell:hover:not(:disabled) { box-shadow: inset 0 0 0 999px rgba(255, 255, 255, .12); }
+.r-cell:active:not(:disabled) { transform: scale(.96); }
+.r-cell.num.red { background: #c81f37; } .r-cell.num.black { background: #1b1a24; } .r-cell.num.green { background: #12a35a; }
+.r-cell.r-side { font-size: 12px; }
+.r-cell .dia { display: inline-block; width: 22px; height: 22px; transform: rotate(45deg); border-radius: 3px; vertical-align: middle; }
+.r-cell .dia.red { background: #e0283f; } .r-cell .dia.black { background: #111; border: 1px solid rgba(255, 255, 255, .5); }
+.r-cell:disabled { cursor: default; }
+.r-cell.win { box-shadow: 0 0 0 3px var(--gold), 0 0 18px rgba(255, 200, 87, .8); }
+.r-cell.hit { animation: rHit .6s ease 3; }
+@keyframes rHit { 50% { box-shadow: 0 0 0 4px #fff, 0 0 24px #fff; } }
+.r-stack { position: absolute; right: -6px; top: -8px; z-index: 2; min-width: 26px; height: 26px; padding: 0 4px; border-radius: 99px; display: grid; place-items: center; font: 800 10px/1 var(--font); font-style: normal; color: #1b1433;
+  background: var(--c, #3df5b2); border: 3px dashed rgba(255, 255, 255, .85); box-shadow: 0 3px 8px rgba(0, 0, 0, .5); pointer-events: none; }
+.r-stack[hidden] { display: none; }
+.r-chips { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; }
+.r-chip { aspect-ratio: 1; border-radius: 50%; border: 4px dashed rgba(255, 255, 255, .8); background: var(--c); color: #1b1433; font-weight: 900; font-size: 12px; padding: 0; transition: transform .15s; box-shadow: 0 4px 10px rgba(0, 0, 0, .4); }
+.r-chip[aria-pressed=true] { transform: translateY(-4px) scale(1.08); box-shadow: 0 0 0 3px var(--bg), 0 0 0 5px var(--c), 0 8px 16px rgba(0, 0, 0, .5); }
+.r-tools { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.r-tools .btn { min-height: 40px; font-size: 13px; }
+@media (max-width: 700px) { .r-stage { height: 230px; } .r-tablewrap { padding: 10px; } }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }

@@ -12,6 +12,7 @@ import { renderSend } from './views/send.js';
 import { renderBlackjack } from './views/blackjack.js';
 import { renderCrash } from './views/crash.js';
 import { renderWheel } from './views/wheel.js';
+import { renderRoulette } from './views/roulette.js';
 import { renderProfile } from './views/profile.js';
 import { renderSettings } from './views/settings.js';
 
@@ -26,6 +27,7 @@ const ROUTES = {
   blackjack: { title: 'Blackjack', icon: 'blackjack', render: renderBlackjack, noTab: true },
   crash: { title: 'Crash', icon: 'crash', render: renderCrash, noTab: true },
   wheel: { title: 'Glücksrad', icon: 'wheel', render: renderWheel, noTab: true },
+  roulette: { title: 'Roulette', icon: 'roulette', render: renderRoulette, noTab: true },
   leaderboard: { title: 'Rangliste', icon: 'trophy', render: renderLeaderboard },
   profile: { title: 'Profil', icon: 'profile', render: renderProfile },
   // on phones the settings are reached from the profile page (bottom bar has room for 6)
@@ -187,10 +189,10 @@ function start(state, isNew = false) {
   setSoundEnabled(acc.state.settings.sound);
   document.documentElement.classList.toggle('reduce-motion', !!acc.state.settings.reduceMotion);
   root.innerHTML = '';
-  const nav = Object.entries(ROUTES).map(([id, r]) => `<a href="#${id}" data-route="${id}">${ICON[r.icon]}<span>${r.title}</span>${['plinko', 'mines', 'freefall', 'blackjack', 'crash', 'wheel'].includes(id) ? '<span class="tag">Live</span>' : ''}</a>`);
+  const nav = Object.entries(ROUTES).map(([id, r]) => `<a href="#${id}" data-route="${id}">${ICON[r.icon]}<span>${r.title}</span>${['plinko', 'mines', 'freefall', 'blackjack', 'crash', 'wheel', 'roulette'].includes(id) ? '<span class="tag">Live</span>' : ''}</a>`);
   const shell = h(`<div class="shell">
     <aside class="side"><a class="brand" href="#lobby">${ICON.logo}<span><b>Lumora</b><small>DEMO-CASINO</small></span></a>
-      <nav class="nav" aria-label="Hauptnavigation">${nav.slice(0, 7).join('')}<div class="sep"></div>${nav.slice(7).join('')}</nav>
+      <nav class="nav" aria-label="Hauptnavigation">${nav.slice(0, 8).join('')}<div class="sep"></div>${nav.slice(8).join('')}</nav>
       <div class="side-foot"><strong>Nur Spielgeld</strong>Keine Einzahlungen, keine Auszahlungen, kein echtes Geld.</div></aside>
     <div class="main">
       <header class="top">

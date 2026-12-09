@@ -11,6 +11,9 @@ export function roundInfo(r) {
   if (r.g === 'mines') {
     return { game: 'Mines', detail: `${r.mines} ${r.mines === 1 ? 'Mine' : 'Minen'} · ${r.picks} ${r.picks === 1 ? 'Feld' : 'Felder'}`, color: r.pay > 0 ? '#5ff7c4' : '#ff6b86' };
   }
+  if (r.g === 'roulette') {
+    return { game: 'Roulette', detail: `Zahl ${r.n} ${{ red: 'rot', black: 'schwarz', green: 'grün' }[r.color] || ''} · ${r.bets} ${r.bets === 1 ? 'Einsatz' : 'Einsätze'}`, color: r.color === 'red' ? '#e0283f' : r.color === 'green' ? '#12a35a' : '#8a83b2' };
+  }
   if (r.g === 'wheel') {
     return { game: 'Glücksrad', detail: `Risiko ${{ low: 'niedrig', medium: 'mittel', high: 'hoch' }[r.risk] || ''} · Feld ${r.idx + 1}`, color: r.m === 0 ? '#ff6b86' : r.m >= 1000 ? '#ff3d6e' : '#ffc857' };
   }
@@ -77,7 +80,7 @@ export const GAMES = [
       <rect x="50" y="250" width="300" height="10" rx="5" fill="#fff" opacity=".1"/><rect x="50" y="250" width="190" height="10" rx="5" fill="#3df5b2"/></svg>`,
   },
   {
-    id: 'roulette', name: 'Roulette', tag: 'Europäisch · 37 Felder', bg: '#2b1220', glow: 'rgba(255,61,110,.5)',
+    id: 'roulette', img: '/img/thumb_roulette.webp', name: 'Roulette', live: true, serverOnly: true, tag: 'Europäisch · 37 Felder', bg: '#2b1220', glow: 'rgba(255,61,110,.5)',
     art: `<svg viewBox="0 0 400 300" aria-hidden="true"><rect width="400" height="300" fill="#2b1220"/>
       <g transform="translate(200 150)">${Array.from({ length: 18 }, (_, i) => `<path d="M0 0 L${Math.sin(i * Math.PI / 9) * 110} ${-Math.cos(i * Math.PI / 9) * 110} A110 110 0 0 1 ${Math.sin((i + 1) * Math.PI / 9) * 110} ${-Math.cos((i + 1) * Math.PI / 9) * 110}Z" fill="${i === 0 ? '#22d494' : i % 2 ? '#ff3d6e' : '#151231'}"/>`).join('')}
       <circle r="62" fill="#3a1a2c"/><circle r="40" fill="#ffc857"/><circle r="14" fill="#7a4a07"/><circle cx="0" cy="-88" r="9" fill="#fff"/></g></svg>`,

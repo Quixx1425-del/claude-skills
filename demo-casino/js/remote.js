@@ -238,6 +238,18 @@ export class RemoteAccount {
     return data.round;
   }
 
+  // Roulette: one spin with several bets, booked at once; win hidden until reveal().
+  async spinRoulette(bets) {
+    const total = bets.reduce((a, b) => a + b.amount, 0);
+    if (total > this.shownBalance) throw new GameError('funds', 'Nicht genug Guthaben für diese Einsätze.');
+    this.reserved += total; this.emit('change');
+    let data;
+    try { data = await this.serial(() => api('roulette', { bets })); } finally { this.reserved -= total; }
+    this.pending.set(data.round.id, { pay: data.round.pay, bet: data.round.bet, launched: true });
+    this.apply(data.user); this.emit('change');
+    return data.round;
+  }
+
   launch(roundId) {
     const p = this.pending.get(roundId);
     if (p && !p.launched) { p.launched = true; this.emit('change'); }

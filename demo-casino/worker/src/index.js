@@ -8,6 +8,7 @@ import { MINES_TILES, MINES_MIN, MINES_MAX, minesM100, safeTiles } from '../../j
 import { FF_MODES, generateFall, ffPay, ffCost } from '../../js/freefall-engine.js';
 import { multAt, timeFor, crashPoint, CRASH_MAX } from '../../js/crash-engine.js';
 import { WHEELS, WHEEL_N } from '../../js/wheel-engine.js';
+import { validBet as rValid, betPay as rPay, betKey as rKey, MAX_BETS as R_MAX_BETS, colorOf as rColor } from '../../js/roulette-engine.js';
 import { newShoe, startRound, act as bjAct, extraCost, totalBet, totalPay, publicState as publicBJ, handTotal } from '../../js/blackjack-engine.js';
 import {
   START_BALANCE, BONUS_AMOUNT, BONUS_INTERVAL, HISTORY_CAP, MIN_BET, MAX_BET, NAME_RE, newAccountState,
@@ -17,7 +18,7 @@ const COOKIE = 'lum_s';
 const SESSION_DAYS = 30;
 const PBKDF2_ITER = 10000;
 const MAX_BATCH = 10;
-const SETTINGS_KEYS = { sound: 'boolean', reduceMotion: 'boolean', risk: 'string', bet: 'number', mines: 'number', ffAnte: 'boolean', ffTurbo: 'boolean', wheelRisk: 'string' };
+const SETTINGS_KEYS = { sound: 'boolean', reduceMotion: 'boolean', risk: 'string', bet: 'number', mines: 'number', ffAnte: 'boolean', ffTurbo: 'boolean', wheelRisk: 'string', rChip: 'number' };
 
 const enc = new TextEncoder();
 const b64 = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf)));
@@ -544,6 +545,39 @@ async function wheel(env, req, me) {
   return json({ api: true, ok: true, round: r.out, user: publicUser(r.user) });
 }
 
+// ---------------------------------------------------------------- roulette
+async function roulette(env, req, me) {
+  const { bets } = await readJson(req);
+  if (!Array.isArray(bets) || !bets.length || bets.length > R_MAX_BETS) return fail(400, 'bets', 'Bitte zuerst Chips setzen.');
+  const clean = [];
+  const seen = new Set();
+  for (const b0 of bets) {
+    const b = { type: b0 && b0.type, value: b0 && b0.value, amount: b0 && b0.amount };
+    if (!rValid(b) || b.amount < MIN_BET || seen.has(rKey(b))) return fail(400, 'bets', 'Ungültiger Einsatz.');
+    seen.add(rKey(b)); clean.push(b);
+  }
+  const total = clean.reduce((a, b) => a + b.amount, 0);
+  if (total > MAX_BET) return fail(400, 'max', 'Höchsteinsatz: 1.000.000 $ pro Dreh');
+  const n = randomInt(37);
+  const pay = clean.reduce((a, b) => a + rPay(b, n), 0);
+  const m = Math.floor((pay * 100) / total);
+  const r = await mutate(env, me.id, (f) => {
+    if (total > f.balance) return { error: fail(400, 'funds', 'Nicht genug Guthaben für diese Einsätze.') };
+    f.balance = f.balance - total + pay;
+    const st = f.stats;
+    st.rounds += 1; st.wagered += total; st.paid += pay;
+    if (pay > total) st.wins += 1; else if (pay < total) st.losses += 1;
+    st.bestWin = Math.max(st.bestWin, pay - total); st.bestMult = Math.max(st.bestMult, m);
+    const t = Date.now();
+    const round = { id: `r${t.toString(36)}${randomInt(1e9).toString(36)}`, t, g: 'roulette', n, color: rColor(n), bet: total, pay, m, bets: clean.length, bal: f.balance };
+    f.history.unshift(round);
+    if (f.history.length > HISTORY_CAP) f.history.length = HISTORY_CAP;
+    return round;
+  });
+  if (r.error) return r.error;
+  return json({ api: true, ok: true, round: r.out, user: publicUser(r.user) });
+}
+
 // ---------------------------------------------------------------- players & transfers
 // Public profile of a player (stats and the last rounds), opened from the ranking.
 async function player(env, url, me) {
@@ -650,6 +684,7 @@ export default {
       if (route === 'POST /api/blackjack/start') return await bjStart(env, req, me);
       if (route === 'POST /api/crash/start') return await crashStart(env, req, me);
       if (route === 'POST /api/wheel') return await wheel(env, req, me);
+      if (route === 'POST /api/roulette') return await roulette(env, req, me);
       if (route === 'POST /api/crash/wait') return await crashWait(env, req, me);
       if (route === 'POST /api/crash/cashout') return await crashCashout(env, req, me);
       if (route === 'POST /api/blackjack/action') return await bjAction(env, req, me);
