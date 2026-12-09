@@ -584,8 +584,10 @@ function drawGroundDrawn(c) {
   c.strokeStyle = OUT; c.lineWidth = 3; c.beginPath(); c.moveTo(-400, G); c.lineTo(W_WORLD + 400, G); c.stroke();
 }
 function drawZones(c, t, S) {
+  // only the spot he lands on is there; on a plain landing the meadow stays empty
+  const only = S.fall && S.fall.end.type === 'ground' ? S.fall.end.zone : null;
   // money pile (the player's picture, ×100): he plops into it and bounces out
-  {
+  if (only === 'tramp') {
     const x = ZONE_X.tramp, H = 86 / (0.93 - 0.04), w = H * 1245 / 659;
     const squash = 1 - (S.trampSag || 0) * 0.12;
     if (ready(MONEY_IMG)) {
@@ -596,7 +598,7 @@ function drawZones(c, t, S) {
     sign(c, x, G - 108, '×100', '#ffd23f');
   }
   // pickup (the player's picture): he lands on the bonnet, the windscreen cracks
-  {
+  if (only === 'truck') {
     const x = ZONE_X.truck, H = 106.8, w = H * 994 / 536, by = G + 2 - (S.truckBounce || 0);
     const left = x - w / 2, top = by - H;
     if (ready(CAR_IMG)) c.drawImage(CAR_IMG, left, top, w, H);
@@ -609,7 +611,7 @@ function drawZones(c, t, S) {
     sign(c, x, top - 16, '×5', '#9be8f5');
   }
   // Billionaire Tower (the player's picture): the roof is at G - 470
-  {
+  if (only === 'tower') {
     const x = ZONE_X.tower, H = 470 / (0.945 - 0.067), w = H * 561 / 1074;
     const top = G - 470 - 0.067 * H;
     if (ready(TOWER_IMG)) c.drawImage(TOWER_IMG, x - w / 2, top, w, H);
@@ -621,7 +623,7 @@ function drawZones(c, t, S) {
     sign(c, x, G - 150, '×50', '#ffd23f');
   }
   // villa (the player's picture): 5.000×, he lands on the upper roof
-  {
+  if (only === 'dome') {
     const x = ZONE_X.dome, H = 150 / 0.895, w = H * 1242 / 534;
     if (ready(VILLA_IMG)) c.drawImage(VILLA_IMG, x - w / 2, G - 150, w, H);
     sign(c, x + 105, G - 132, '5.000×', '#ffd23f');
