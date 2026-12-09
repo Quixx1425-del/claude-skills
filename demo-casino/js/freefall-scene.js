@@ -180,6 +180,36 @@ function drawBentSprite(c, img, w, h, hip, neck) {
     c.restore();
   }
 }
+// ---------------------------------------------------------------- space trip
+// After the black hole he flies off with a jetpack: the higher the hole's
+// multiplier, the farther he gets. Every stop on the way stands for a multiplier.
+const TRIP = [
+  { k: 100, name: 'Erdorbit', dest: 'ERDORBIT' },
+  { k: 150, name: 'Mond', dest: 'BIS ZUM MOND!' },
+  { k: 250, name: 'Mars', dest: 'BIS ZUM MARS!' },
+  { k: 350, name: 'Asteroiden', dest: 'DURCH DIE ASTEROIDEN!' },
+  { k: 450, name: 'Jupiter', dest: 'BIS ZUM JUPITER!' },
+  { k: 600, name: 'Saturn', dest: 'BIS ZUM SATURN!' },
+  { k: 750, name: 'Uranus', dest: 'BIS ZUM URANUS!' },
+  { k: 900, name: 'Neptun', dest: 'BIS ZUM NEPTUN!' },
+  { k: 1050, name: 'Milchstraße', dest: 'RAUS AUS DEM SONNENSYSTEM!' },
+];
+// multiplier (hundredths) <-> distance along the trip (0 = earth, 1 = moon, …)
+function tripD(k) {
+  for (let i = 0; i < TRIP.length - 1; i++) if (k < TRIP[i + 1].k) return i + Math.max(0, k - TRIP[i].k) / (TRIP[i + 1].k - TRIP[i].k);
+  return TRIP.length - 1 + (k - TRIP[TRIP.length - 1].k) / 150;
+}
+function tripK(d) {
+  if (d >= TRIP.length - 1) return TRIP[TRIP.length - 1].k + (d - (TRIP.length - 1)) * 150;
+  const i = Math.floor(d);
+  return TRIP[i].k + (d - i) * (TRIP[i + 1].k - TRIP[i].k);
+}
+const tripTime = (dEnd) => 1.3 + dEnd * 0.8;            // seconds of flight
+const tripEase = (u) => { u = clamp(u, 0, 1); return 0.5 * u * u * (3 - 2 * u) + 0.5 * (1 - Math.pow(1 - u, 3)); };
+const tripVel = (u) => { u = clamp(u, 0, 1); return 0.5 * 6 * u * (1 - u) + 0.5 * 3 * Math.pow(1 - u, 2); };
+const EARTH_IMG = loadImg('/img/earth.webp');
+const EARTH_C = { x: -31.8, y: 653, r: 628.8 };          // earth circle inside earth.webp
+
 // In space (after the black hole) he is an astronaut with a jetpack (img/guy_space.png).
 const SPACE_IMG = loadImg('/img/guy_space.png');
 const SPACE_H = 112;                       // drawn height, centred a little above the origin
@@ -776,19 +806,26 @@ export function createFreefallScene(canvas) {
       return;
     }
     if (ph === 'space-fall') {
-      // falling on through the dark: the sky turns black, the multiplier ticks above his head
-      const p = clamp(S.t / 2.0, 0, 1);
-      S.holeShown = 100 + Math.round((S.holeK - 100) * ease(p) * (0.85 + 0.15 * Math.abs(Math.sin(S.t * 9))));
-      if (S.t >= 2.0) { setPhase('space'); S.holeShown = S.holeK; }
+      // out of the hole into space: earth below him, the jetpack fires up
+      S.holeShown = 100; S.flD = 0; S.flV = 0; S.flArrive = undefined;
+      if (S.t >= 0.8) {
+        S.flEnd = tripD(S.holeK); S.flT = tripTime(S.flEnd); S.flPassed = 0;
+        setPhase('space');
+      }
       return;
     }
     if (ph === 'space') {
-      // floating in space next to the moon and a ufo, the win counts up
-      const p = clamp((S.t - 0.5) / 1.5, 0, 1);
-      const prev = S.mb;
-      S.mb = Math.round(lerp(S.holeFrom, S.holeTo, ease(p)));
-      if (S.mb !== prev) S.holePop = 1;
-      if (S.t >= 2.8) setPhase('hole-out');
+      // the flight: the farther he gets, the higher the multiplier (and the win)
+      const u = S.t / S.flT;
+      S.flD = S.flEnd * tripEase(u);
+      S.flV = (S.flEnd * tripVel(u)) / S.flT;
+      S.holeShown = u >= 1 ? S.holeK : Math.min(S.holeK, Math.round(tripK(S.flD)));
+      const share = S.holeK > 100 ? (S.holeShown - 100) / (S.holeK - 100) : 1;
+      S.mb = u >= 1 ? S.holeTo : Math.round(lerp(S.holeFrom, S.holeTo, share));
+      // passing a planet: a flash and a pop
+      while (S.flPassed + 1 < TRIP.length && S.flD >= S.flPassed + 1) { S.flPassed++; S.holePop = 1; S.flFlash = 1; }
+      if (u >= 1 && S.flArrive === undefined) { S.flArrive = S.t; S.holePop = 1; }
+      if (S.t >= S.flT + 1.5) { S.flArrive = undefined; setPhase('hole-out'); }
       return;
     }
     if (ph === 'hole-out') {
@@ -1159,6 +1196,7 @@ export function createFreefallScene(canvas) {
     S.squash *= Math.max(0, 1 - sdt * 5);
     if (S.banner) S.banner.t += sdt;
     if (S.holePop) S.holePop = Math.max(0, S.holePop - sdt * 6);
+    if (S.flFlash) S.flFlash = Math.max(0, S.flFlash - sdt * 3);
   }
 
   // ---------------------------------------------------------------- render
@@ -1349,6 +1387,207 @@ export function createFreefallScene(canvas) {
     }
     c.restore();
   }
+  // ---- space trip drawing (screen space)
+  // he flies up and to the right; everything else streams past the other way
+  const FLY = { x: 0.55, y: -0.835 }, SIDE = { x: 0.835, y: 0.55 };
+  const tripAnchor = () => ({ x: W * 0.44, y: H * 0.58 });
+  const tripSpan = () => Math.hypot(W, H) * 0.62;
+  function tripPos(dObj, side, d) {
+    // on narrow (phone) screens everything passes closer by, so it stays in view
+    const A = tripAnchor(), r = (dObj - d) * tripSpan(), sd = side * clamp(W / (H * 1.1), 0.5, 1);
+    return { x: A.x + FLY.x * r + SIDE.x * sd, y: A.y + FLY.y * r + SIDE.y * sd };
+  }
+  const onScreen = (P, m) => P.x > -m && P.x < W + m && P.y > -m && P.y < H + m;
+  const SPACE_STARS = Array.from({ length: 170 }, (_, i) => ({ x: ((i * 977) % 1000) / 1000, y: ((i * 613 + 71) % 1000) / 1000, z: 0.12 + ((i * 37) % 10) / 14, big: i % 11 === 0 }));
+  function drawSpace(k, d, thrust, appear) {
+    c.fillStyle = '#04050b'; c.fillRect(0, 0, W, H);
+    const sp = tripSpan();
+    // nebulae drifting slowly
+    for (const [nx, ny, col, r0] of [[0.75, 0.25, 'rgba(124,92,255,', 0.55], [0.2, 0.15, 'rgba(255,92,138,', 0.4], [0.5, 0.85, 'rgba(61,180,245,', 0.5]]) {
+      const x = ((((nx * W - FLY.x * d * sp * 0.06) % (W * 1.4)) + W * 1.4) % (W * 1.4)) - W * 0.2;
+      const y = ((((ny * H - FLY.y * d * sp * 0.06) % (H * 1.4)) + H * 1.4) % (H * 1.4)) - H * 0.2;
+      const g = c.createRadialGradient(x, y, 0, x, y, Math.max(W, H) * r0);
+      g.addColorStop(0, col + '.16)'); g.addColorStop(1, col + '0)');
+      c.fillStyle = g; c.fillRect(0, 0, W, H);
+    }
+    // stars in several depths, streaking when he is fast
+    const v = S.flV || 0;
+    for (const st of SPACE_STARS) {
+      const off = d * sp * st.z * 0.9;
+      const x = (((st.x * W - FLY.x * off) % W) + W) % W, y = (((st.y * H - FLY.y * off) % H) + H) % H;
+      const len = st.z > 0.55 ? Math.min(34, v * st.z * 16 * k) : 0;
+      c.globalAlpha = 0.35 + st.z * 0.5;
+      if (len > 4) {
+        const g = c.createLinearGradient(x, y, x - FLY.x * len, y - FLY.y * len);
+        g.addColorStop(0, 'rgba(220,232,255,.9)'); g.addColorStop(1, 'rgba(220,232,255,0)');
+        c.strokeStyle = g; c.lineWidth = st.big ? 2.2 : 1.4; c.beginPath(); c.moveTo(x, y); c.lineTo(x - FLY.x * len, y - FLY.y * len); c.stroke();
+      }
+      else if (st.big) { c.fillStyle = '#fff3a8'; sparkle(c, x, y, 6 * Math.min(1.4, scale) * (0.7 + 0.3 * Math.sin(clock * 3 + st.x * 9))); }
+      else { c.fillStyle = '#ffffff'; c.fillRect(x, y, 2, 2); }
+    }
+    c.globalAlpha = 1;
+    drawEarth(d);
+    // the stops of the trip; each returns where its label goes
+    const R = (r) => r * k;
+    const list = [
+      [1, () => { const P = tripPos(1, R(130), d); if (onScreen(P, 80)) moon(P.x, P.y, R(46)); return [P, R(46)]; }],
+      [2, () => { const P = tripPos(2, -R(150), d); if (onScreen(P, 90)) planet(P.x, P.y, R(62), 'mars'); return [P, R(62)]; }],
+      [2.55, () => { const P = tripPos(2.55, R(230) + Math.sin(clock) * R(20), d); if (onScreen(P, 120)) { c.save(); c.translate(P.x, P.y); c.scale(k * 1.1, k * 1.1); c.rotate(-0.2); drawUfo(c, clock); c.restore(); } return null; }],
+      [3, () => { asteroids(k, d); return [tripPos(3, R(150), d), R(30)]; }],
+      [4, () => { const P = tripPos(4, R(250), d); if (onScreen(P, 200)) planet(P.x, P.y, R(150), 'jupiter'); return [P, R(150)]; }],
+      [5, () => { const P = tripPos(5, -R(220), d); if (onScreen(P, 220)) planet(P.x, P.y, R(92), 'saturn'); return [P, R(92)]; }],
+      [5.5, () => { comet(k, d); return null; }],
+      [6, () => { const P = tripPos(6, R(170), d); if (onScreen(P, 130)) planet(P.x, P.y, R(72), 'uranus'); return [P, R(72)]; }],
+      [7, () => { const P = tripPos(7, -R(175), d); if (onScreen(P, 110)) planet(P.x, P.y, R(76), 'neptune'); return [P, R(76)]; }],
+      [8, () => { const P = tripPos(8, R(150), d); if (onScreen(P, 220)) galaxy(P.x, P.y, R(190)); return [P, R(110)]; }],
+    ];
+    for (const [dObj, draw] of list) {
+      if (dObj - d > 1.7 || dObj - d < -1.5) continue;
+      const hit = draw();
+      const stop = Number.isInteger(dObj) ? TRIP[dObj] : null;
+      if (hit && stop && Math.abs(dObj - d) < 0.7 && S.flArrive === undefined) {
+        const [P, rad] = hit, passed = d >= dObj - 1e-6;
+        // fade out near the win display at the bottom
+        c.globalAlpha = clamp(1.25 - Math.abs(dObj - d) * 1.7, 0, 1) * clamp((H * 0.78 - (P.y - rad)) / (40 * k), 0, 1) * clamp((P.y - rad - 30 * k - H * 0.2) / (30 * k), 0, 1);
+        gameText(c, stop.name.toUpperCase(), P.x, P.y - rad - 30 * k, 14 * k, passed ? 'mint' : '#ffffff');
+        gameText(c, '×' + (stop.k / 100).toFixed(2).replace('.', ','), P.x, P.y - rad - 12 * k, 13 * k, passed ? 'mint' : 'gold');
+        c.globalAlpha = 1;
+      }
+    }
+    // him, with the jetpack trail
+    const A = tripAnchor(), sz = k * 1.12 * (0.6 + 0.4 * appear);
+    c.save();
+    c.translate(A.x + Math.sin(clock * 1.7) * 6 * k, A.y + Math.cos(clock * 1.3) * 5 * k);
+    c.rotate(Math.atan2(FLY.x, -FLY.y) + Math.sin(clock * 2.3) * 0.05);
+    c.scale(sz, sz);
+    jetTrail(thrust);
+    drawSpaceGuy(c, 'fall', clock);
+    c.restore();
+  }
+  function jetTrail(thrust) {
+    if (thrust <= 0.01) return;
+    const w = SPACE_IMG && SPACE_IMG.naturalWidth ? (SPACE_H * SPACE_IMG.naturalWidth) / SPACE_IMG.naturalHeight : 60;
+    const L = (40 + 230 * thrust) * (0.9 + 0.1 * Math.sin(clock * 40));
+    const y0 = SPACE_H * 0.34;
+    for (const nx of [-0.26 * w, 0.29 * w]) {
+      // smoke first, then fire on top
+      for (let i = 14; i >= 0; i--) {
+        const f = i / 14, y = y0 + L * f, jx = Math.sin(clock * 23 + i * 1.7) * 3 * f;
+        c.globalAlpha = (1 - f) * 0.45 * Math.min(1, thrust * 1.5);
+        c.fillStyle = '#9aa0b4'; c.beginPath(); c.arc(nx + jx, y + 10, (5 + f * 16 * (0.6 + thrust * 0.5)) * 1.25, 0, 7); c.fill();
+      }
+      const g = c.createLinearGradient(0, y0, 0, y0 + L * 0.75);
+      g.addColorStop(0, 'rgba(255,250,210,1)'); g.addColorStop(0.25, 'rgba(255,200,80,.95)'); g.addColorStop(0.6, 'rgba(255,110,40,.6)'); g.addColorStop(1, 'rgba(255,80,40,0)');
+      c.globalAlpha = Math.min(1, thrust * 1.4); c.fillStyle = g;
+      c.beginPath(); c.moveTo(nx - 9, y0); c.quadraticCurveTo(nx - 6, y0 + L * 0.4, nx + Math.sin(clock * 31) * 3, y0 + L * 0.75); c.quadraticCurveTo(nx + 6, y0 + L * 0.4, nx + 9, y0); c.fill();
+      c.fillStyle = '#ffd23f';
+      for (let i = 0; i < 5; i++) { const f = (clock * 2.7 + i * 0.37) % 1; c.globalAlpha = (1 - f) * Math.min(1, thrust); c.fillRect(nx + Math.sin(i * 7 + clock * 9) * 14 * f, y0 + L * 0.9 * f, 3, 3); }
+    }
+    c.globalAlpha = 1;
+  }
+  function drawEarth(d) {
+    // at the start its edge fills the lower left like in the reference picture
+    const rad = Math.max(W, H) * 0.5, r = d * tripSpan();
+    const P = { x: -rad * 0.07 - 10 - FLY.x * r, y: H * 0.72 + rad - FLY.y * r };
+    if (P.x + rad * 1.15 < 0 || P.y - rad * 1.15 > H) return;
+    // glow, ocean, then the picture clipped to the disc
+    const g = c.createRadialGradient(P.x, P.y, rad * 0.96, P.x, P.y, rad * 1.12);
+    g.addColorStop(0, 'rgba(120,190,255,.55)'); g.addColorStop(1, 'rgba(120,190,255,0)');
+    c.fillStyle = g; c.beginPath(); c.arc(P.x, P.y, rad * 1.12, 0, 7); c.fill();
+    c.fillStyle = '#245f9e'; c.beginPath(); c.arc(P.x, P.y, rad, 0, 7); c.fill();
+    if (EARTH_IMG && EARTH_IMG.complete && EARTH_IMG.naturalWidth) {
+      const f = rad / EARTH_C.r;
+      c.save(); c.beginPath(); c.arc(P.x, P.y, rad * 1.03, 0, 7); c.clip();
+      c.drawImage(EARTH_IMG, P.x + EARTH_C.x * -f, P.y - EARTH_C.y * f, EARTH_IMG.naturalWidth * f, EARTH_IMG.naturalHeight * f);
+      c.restore();
+    }
+  }
+  function planet(x, y, r, kind) {
+    c.save(); c.translate(x, y);
+    if (kind === 'saturn') ring(r, true);
+    const body = () => { c.beginPath(); c.arc(0, 0, r, 0, 7); };
+    const base = { mars: '#e0632e', jupiter: '#e8c39a', saturn: '#f1d58e', uranus: '#9ff0f2', neptune: '#3f6ee8' }[kind];
+    body(); ink(c, base, 3);
+    c.save(); body(); c.clip();
+    if (kind === 'jupiter') {
+      const bands = ['#c98a5a', '#f3dcc0', '#b9764a', '#ead1b0', '#c48452', '#f2e2c8', '#a8693f'];
+      bands.forEach((col, i) => { c.fillStyle = col; c.fillRect(-r, -r + (i * 2 * r) / bands.length, 2 * r, ((r * 2) / bands.length) * 0.6); });
+      c.beginPath(); c.ellipse(r * 0.32, r * 0.28, r * 0.22, r * 0.12, 0, 0, 7); ink(c, '#c8452c', 2);
+    } else if (kind === 'mars') {
+      for (const [px, py, pr] of [[-0.3, -0.1, 0.28], [0.35, 0.3, 0.2], [0.1, -0.45, 0.16], [-0.05, 0.5, 0.22]]) { c.beginPath(); c.ellipse(px * r, py * r, pr * r, pr * r * 0.6, 0.4, 0, 7); c.fillStyle = '#b5451d'; c.fill(); }
+      c.beginPath(); c.ellipse(0, -r * 0.92, r * 0.45, r * 0.18, 0, 0, 7); c.fillStyle = '#ffffff'; c.fill();
+    } else if (kind === 'saturn') {
+      for (let i = -3; i <= 3; i++) { c.fillStyle = i % 2 ? '#e2bf6e' : '#f6e2a8'; c.fillRect(-r, i * r * 0.26 - r * 0.07, 2 * r, r * 0.14); }
+    } else if (kind === 'uranus') {
+      c.fillStyle = 'rgba(255,255,255,.25)'; c.fillRect(-r, -r * 0.2, 2 * r, r * 0.4);
+    } else if (kind === 'neptune') {
+      c.fillStyle = 'rgba(255,255,255,.35)'; c.fillRect(-r, -r * 0.35, 2 * r, r * 0.08); c.fillRect(-r, r * 0.3, 2 * r, r * 0.06);
+      c.beginPath(); c.ellipse(-r * 0.25, r * 0.05, r * 0.2, r * 0.11, 0, 0, 7); c.fillStyle = '#1d3f9e'; c.fill();
+    }
+    // night side
+    c.beginPath(); c.arc(0, 0, r * 1.05, 0, 7); c.arc(-r * 0.28, -r * 0.28, r * 1.08, 0, 7, true);
+    c.fillStyle = 'rgba(10,8,30,.38)'; c.fill('evenodd');
+    c.restore();
+    body(); c.lineWidth = 3; c.strokeStyle = OUT; c.stroke();
+    if (kind === 'saturn') ring(r, false);
+    if (kind === 'uranus') { c.beginPath(); c.ellipse(0, 0, r * 0.25, r * 1.45, 0.25, 0, 7); c.lineWidth = 3; c.strokeStyle = 'rgba(220,250,255,.75)'; c.stroke(); }
+    c.restore();
+  }
+  // Saturn's rings: back half before the planet, front half after it
+  function ring(r, back) {
+    c.save(); c.rotate(-0.35);
+    c.beginPath(); c.ellipse(0, 0, r * 1.9, r * 0.5, 0, back ? Math.PI : 0, back ? Math.PI * 2 : Math.PI);
+    c.lineWidth = r * 0.22 + 6; c.strokeStyle = OUT; c.stroke();
+    c.lineWidth = r * 0.22; c.strokeStyle = '#e9cf8a'; c.stroke();
+    c.lineWidth = r * 0.06; c.strokeStyle = '#b8964f'; c.stroke();
+    c.restore();
+  }
+  function asteroids(k, d) {
+    for (let i = 0; i < 16; i++) {
+      const dd = 3 + ((i * 0.137) % 0.9) - 0.45, side = (i % 2 ? 1 : -1) * (70 + ((i * 53) % 230)) * k;
+      const P = tripPos(dd, side, d), r = (9 + ((i * 7) % 16)) * k;
+      if (!onScreen(P, 60)) continue;
+      c.save(); c.translate(P.x, P.y); c.rotate(clock * (0.4 + (i % 3) * 0.3) + i);
+      c.beginPath();
+      for (let j = 0; j < 8; j++) { const a = (j / 8) * Math.PI * 2, r2 = r * (0.75 + ((i * 13 + j * 7) % 10) / 30); c.lineTo(Math.cos(a) * r2, Math.sin(a) * r2); }
+      c.closePath(); ink(c, i % 3 ? '#8a7f74' : '#a39586', 2);
+      c.beginPath(); c.arc(r * 0.2, -r * 0.15, r * 0.22, 0, 7); c.fillStyle = '#6f655c'; c.fill();
+      c.restore();
+    }
+  }
+  function comet(k, d) {
+    const P = tripPos(5.5, -(260 - (d - 5) * 200) * k, d);
+    if (!onScreen(P, 200)) return;
+    const g = c.createLinearGradient(P.x, P.y, P.x + 170 * k, P.y - 60 * k);
+    g.addColorStop(0, 'rgba(180,240,255,.9)'); g.addColorStop(1, 'rgba(180,240,255,0)');
+    c.fillStyle = g; c.beginPath(); c.moveTo(P.x, P.y - 9 * k); c.lineTo(P.x + 170 * k, P.y - 60 * k); c.lineTo(P.x, P.y + 9 * k); c.fill();
+    c.beginPath(); c.arc(P.x, P.y, 10 * k, 0, 7); ink(c, '#e8fbff', 2);
+  }
+  function galaxy(x, y, r) {
+    c.save(); c.translate(x, y); c.rotate(clock * 0.15);
+    const g = c.createRadialGradient(0, 0, 0, 0, 0, r);
+    g.addColorStop(0, 'rgba(255,240,200,.95)'); g.addColorStop(0.25, 'rgba(200,150,255,.45)'); g.addColorStop(1, 'rgba(90,60,200,0)');
+    c.fillStyle = g; c.beginPath(); c.arc(0, 0, r, 0, 7); c.fill();
+    for (let arm = 0; arm < 3; arm++) for (let i = 0; i < 40; i++) {
+      const f = i / 40, a = arm * 2.09 + f * 4.2, r2 = f * r;
+      c.globalAlpha = 0.85 - f * 0.6; c.fillStyle = i % 4 ? '#d9c8ff' : '#ffffff';
+      c.fillRect(Math.cos(a) * r2, Math.sin(a) * r2 * 0.55, 2.5, 2.5);
+    }
+    c.restore(); c.globalAlpha = 1;
+  }
+  function spaceHud(k, mult, money) {
+    const pop = 1 + (S.holePop || 0) * 0.1;
+    gameText(c, 'SCHWARZES LOCH', W / 2, H * 0.07, 15 * k, '#ffb347');
+    c.save(); c.translate(W / 2, H * 0.15); c.scale(pop, pop); gameText(c, 'Multiplikator ' + mult, 0, 0, 24 * k, 'gold'); c.restore();
+    gameText(c, 'Gewinn: ' + money, W / 2, H * 0.85, 21 * k, '#ffffff');
+    // route: one dot per stop, the marker shows how far he got
+    const n = TRIP.length, half = Math.min(W * 0.4, 150 * k), x0 = W / 2 - half, x1 = W / 2 + half, y = H * 0.93;
+    const d = Math.min(n - 1, S.flD || 0), px = (i) => lerp(x0, x1, i / (n - 1));
+    c.lineWidth = 3; c.strokeStyle = 'rgba(255,255,255,.25)'; c.beginPath(); c.moveTo(x0, y); c.lineTo(x1, y); c.stroke();
+    c.strokeStyle = '#62f0bd'; c.beginPath(); c.moveTo(x0, y); c.lineTo(px(d), y); c.stroke();
+    for (let i = 0; i < n; i++) { c.beginPath(); c.arc(px(i), y, 4.5 * Math.min(1.3, k), 0, 7); c.fillStyle = d >= i - 1e-6 ? '#62f0bd' : '#4a4570'; c.fill(); }
+    c.beginPath(); c.arc(px(d), y, 7 * Math.min(1.3, k), 0, 7); ink(c, '#ffd23f', 2);
+  }
   // The black hole trip, drawn over the world in screen space.
   function drawHoleTrip() {
     const ph = S.phase;
@@ -1367,29 +1606,22 @@ export function createFreefallScene(canvas) {
       c.lineWidth = 4; c.strokeStyle = OUT; c.stroke();
       if (p > 0.45) gameText(c, money, cx, cy, 22 * k, '#ffffff');
     } else if (ph === 'space-fall') {
-      const p = clamp(S.t / 2.0, 0, 1);
-      c.fillStyle = p < 0.5 ? mixColor('74aecd', '3f4c5f', p / 0.5) : mixColor('3f4c5f', '05060b', (p - 0.5) / 0.5);
-      c.fillRect(0, 0, W, H);
-      stars(clamp((p - 0.35) / 0.4, 0, 1));
-      if (p < 0.15) { c.globalAlpha = 1 - p / 0.15; c.fillStyle = '#07060b'; c.fillRect(0, 0, W, H); c.globalAlpha = 1; }
-      // he keeps falling: wind lines rush up past him
-      c.strokeStyle = 'rgba(255,255,255,.35)'; c.lineWidth = 2;
-      for (let i = 0; i < 10; i++) { const x = W / 2 + (((i * 97) % 200) - 100) * k, y = H - ((i * 71 + S.t * 700) % (H + 80)); c.beginPath(); c.moveTo(x, y); c.lineTo(x, y + 30); c.stroke(); }
-      c.save(); c.translate(W / 2 + Math.sin(S.t * 3) * 10 * k, H * 0.48); c.scale(k * 1.3, k * 1.3); c.rotate(Math.sin(S.t * 2) * 0.2);
-      drawSpaceGuy(c, 'fall', clock); c.restore();
-      gameText(c, mult, W / 2, H * 0.48 - 100 * k, 20 * k, 'gold');
-      gameText(c, money, W / 2, H * 0.48 + 86 * k, 20 * k, '#ffffff');
+      const p = clamp(S.t / 0.8, 0, 1);
+      drawSpace(k, 0, p * 0.6, p);
+      // coming out of the dark
+      c.fillStyle = `rgba(7,6,11,${1 - smooth(p)})`; c.fillRect(0, 0, W, H);
+      spaceHud(k, mult, money);
     } else if (ph === 'space') {
-      c.fillStyle = '#05060b'; c.fillRect(0, 0, W, H);
-      stars(1);
-      moon(W * 0.2, H * 0.72, 70 * k);
-      c.save(); c.translate(W * 0.68 + Math.sin(clock * 1.1) * 40 * k, H * 0.2 + Math.cos(clock * 1.7) * 8 * k); c.scale(k * 1.2, k * 1.2); drawUfo(c, clock); c.restore();
-      c.save(); c.translate(W / 2 + Math.sin(clock * 0.7) * 14 * k, H * 0.52 + Math.sin(clock * 1.5) * 8 * k); c.rotate(Math.sin(clock * 0.9) * 0.14); c.scale(k * 1.3, k * 1.3);
-      drawSpaceGuy(c, 'flail', clock); c.restore();
-      const pop = 1 + (S.holePop || 0) * 0.06;
-      gameText(c, 'SCHWARZES LOCH', W / 2, H * 0.13, 17 * k, '#ffb347');
-      gameText(c, 'Multiplikator ' + mult, W / 2, H * 0.22, 24 * k, 'gold');
-      c.save(); c.translate(W / 2, H * 0.84); c.scale(pop, pop); gameText(c, 'Gewinn: ' + money, 0, 0, 22 * k, '#ffffff'); c.restore();
+      const arrived = S.flArrive !== undefined ? S.t - S.flArrive : -1;
+      drawSpace(k, S.flD, arrived >= 0 ? Math.max(0, 1 - arrived * 2) * 0.3 : 0.35 + Math.min(1, S.flV / 1.6), 1);
+      if (S.flFlash) { c.fillStyle = `rgba(255,255,255,${S.flFlash * 0.18})`; c.fillRect(0, 0, W, H); }
+      spaceHud(k, mult, money);
+      if (arrived >= 0) {
+        const stop = TRIP[Math.min(TRIP.length - 1, Math.floor(S.flEnd + 1e-6))];
+        const a = backOut(arrived / 0.45);
+        c.save(); c.translate(W / 2, H * 0.3); c.scale(a, a);
+        gameText(c, stop.dest, 0, 0, Math.min(30 * k, W / (stop.dest.length * 0.62)), '#ffb347'); c.restore();
+      }
     } else if (ph === 'hole-out') {
       c.fillStyle = `rgba(255,255,255,${clamp(1 - S.t / 0.45, 0, 1)})`; c.fillRect(0, 0, W, H);
     }
