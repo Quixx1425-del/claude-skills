@@ -32,6 +32,10 @@ export function openPlayer(app, name, { onSent } = {}) {
       ['Gesamteinsatz', fmtMoney(st.wagered)],
       ['Lieblingsspiel', fav ? GAME_NAME[fav[0]] || fav[0] : '—'],
       ['Boni abgeholt', fmtNum(st.bonusCount)],
+      ...(p.sent ? [
+        ['Verschickt', p.sent.sum ? `${fmtMoney(p.sent.sum)} (${fmtNum(p.sent.n)}×)` : '—', p.sent.sum ? 'neg' : ''],
+        ['Geschenkt bekommen', p.got.sum ? `${fmtMoney(p.got.sum)} (${fmtNum(p.got.n)}×)` : '—', p.got.sum ? 'pos' : ''],
+      ] : []),
     ];
     body.innerHTML = `
       <div class="pl-head"><div class="lb-av">${esc(initials(p.name))}</div>

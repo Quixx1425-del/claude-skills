@@ -950,7 +950,13 @@ async function player(env, url, me) {
   const key = String(url.searchParams.get('name') || '').trim().toLowerCase();
   const u = key && await env.DB.prepare('SELECT * FROM users WHERE name_key = ?').bind(key).first();
   if (!u) return fail(404, 'noplayer', 'Diesen Spieler gibt es nicht.');
-  const ahead = await env.DB.prepare('SELECT COUNT(*) AS n FROM users WHERE balance > ?').bind(u.balance).first();
+  const [aheadR, sentR, gotR] = await env.DB.batch([
+    env.DB.prepare('SELECT COUNT(*) AS n FROM users WHERE balance > ?').bind(u.balance),
+    // money sent to / received from other players (totals only; the Lostopf is not a player)
+    env.DB.prepare('SELECT COALESCE(SUM(amount), 0) AS s, COUNT(*) AS n FROM transfers WHERE from_id = ?').bind(u.id),
+    env.DB.prepare('SELECT COALESCE(SUM(amount), 0) AS s, COUNT(*) AS n FROM transfers WHERE to_id = ? AND from_id != 0').bind(u.id),
+  ]);
+  const ahead = aheadR.results[0];
   const history = JSON.parse(u.history);
   const games = {};
   for (const r of history) games[r.g || 'plinko'] = (games[r.g || 'plinko'] || 0) + 1;
@@ -958,7 +964,8 @@ async function player(env, url, me) {
   const recent = history.slice(0, 12).map(({ id, seed, ...r }) => r);
   return json({
     api: true, ok: true,
-    player: { name: u.name, created: u.created, balance: u.balance, rank: ahead.n + 1, stats: JSON.parse(u.stats), games, recent, me: u.id === me.id },
+    player: { name: u.name, created: u.created, balance: u.balance, rank: ahead.n + 1, stats: JSON.parse(u.stats), games, recent, me: u.id === me.id,
+      sent: { sum: sentR.results[0].s, n: sentR.results[0].n }, got: { sum: gotR.results[0].s, n: gotR.results[0].n } },
   });
 }
 

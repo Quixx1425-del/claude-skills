@@ -54,7 +54,7 @@ export function renderScratch(app) {
       </div>
     </div>
     <div class="info"><details><summary>Spielregeln</summary><div class="body">
-      <p>Kaufe ein Los zum gewählten Preis und rubble die 9 Felder mit dem Finger oder der Maus frei (oder tippe auf „Alles aufdecken“). Findest du <b>3 gleiche Symbole</b>, gewinnst du Lospreis × Multiplikator aus der Tabelle, bis zu 1.000× beim Stern.</p>
+      <p>Kaufe ein Los zum gewählten Preis und rubble die 9 Felder mit dem Finger oder der Maus frei (oder tippe auf „Alles aufdecken“). Findest du <b>3 gleiche Symbole</b>, gewinnst du Lospreis × Multiplikator aus der Tabelle, bis zu 1.000× beim Wild-Wappen.</p>
       <p>Das Los wird beim Kauf vom Server mit einem kryptografischen Zufallsgenerator festgelegt und sofort gebucht, das Rubbeln deckt es nur auf. Etwa jedes dritte Los gewinnt, Auszahlungsquote 96 %.</p>
     </div></details></div>
   </section>`);

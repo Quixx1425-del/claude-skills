@@ -6,7 +6,7 @@
 export const SLOT_REELS = 5;
 export const SLOT_ROWS = 3;
 export const SYMBOLS = ['cherry', 'lemon', 'grape', 'bell', 'bar', 'seven', 'diamond', 'wild'];
-export const SYMBOL_NAME = { cherry: 'Kirsche', lemon: 'Zitrone', grape: 'Trauben', bell: 'Glocke', bar: 'BAR', seven: 'Sieben', diamond: 'Diamant', wild: 'Stern (Wild)' };
+export const SYMBOL_NAME = { cherry: 'Smaragd', lemon: 'Hufeisen', grape: 'Geldsack', bell: 'Glocke', bar: 'Goldbarren', seven: 'Sieben', diamond: 'Diamant', wild: 'Wild' };
 // pay in line bets for 3 / 4 / 5 in a row (line bet = total bet ÷ 10)
 export const PAYS = {
   cherry: [4, 12, 40],
