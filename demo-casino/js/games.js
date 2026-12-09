@@ -54,7 +54,7 @@ export const GAMES = [
       <rect x="0" y="270" width="400" height="30" fill="#4fc35e"/><rect x="300" y="180" width="54" height="90" fill="#3a5592"/><path d="M330 268 a32 32 0 0 1 64 0z" fill="#ffc857"/></svg>`,
   },
   {
-    id: 'crash', name: 'Crash', live: true, serverOnly: true, tag: 'Auszahlen vor der Explosion', bg: '#10223a', glow: 'rgba(61,245,178,.5)',
+    id: 'crash', img: '/img/thumb_crash.webp', name: 'Crash', live: true, serverOnly: true, tag: 'Auszahlen vor der Explosion', bg: '#10223a', glow: 'rgba(61,245,178,.5)',
     art: `<svg viewBox="0 0 400 300" aria-hidden="true"><defs><linearGradient id="cr-a" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#3df5b2" stop-opacity="0"/><stop offset="1" stop-color="#3df5b2" stop-opacity=".35"/></linearGradient></defs>
       <rect width="400" height="300" fill="#10223a"/>${[60, 120, 180, 240].map((y) => `<line x1="30" x2="370" y1="${y}" y2="${y}" stroke="#fff" opacity=".05"/>`).join('')}
       <path d="M30 260 C 160 250, 250 200, 330 70 L 330 260 Z" fill="url(#cr-a)"/>
