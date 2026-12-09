@@ -11,6 +11,11 @@ export function roundInfo(r) {
   if (r.g === 'mines') {
     return { game: 'Mines', detail: `${r.mines} ${r.mines === 1 ? 'Mine' : 'Minen'} · ${r.picks} ${r.picks === 1 ? 'Feld' : 'Felder'}`, color: r.pay > 0 ? '#5ff7c4' : '#ff6b86' };
   }
+  if (r.g === 'blackjack') {
+    const hands = r.hands || [];
+    const label = { blackjack: 'Blackjack', win: 'gewonnen', push: 'unentschieden', lose: 'verloren', bust: 'überkauft' };
+    return { game: 'Blackjack', detail: hands.map((x) => `${x.total} ${label[x.result] || ''}`).join(' · ') + ` · Bank ${r.dealer > 21 ? 'überkauft' : r.dealer}`, color: r.pay > r.bet ? '#3df5b2' : r.pay === r.bet ? '#ffc857' : '#ff6b86' };
+  }
   if (r.g === 'freefall') {
     return { game: 'Drop the Rich', detail: `${FF_MODES[r.mode] ? FF_MODES[r.mode].label : ''} · ${ffEndLabel(r)}`, color: r.pay > r.bet ? '#ffc857' : r.pay > 0 ? '#5ff7c4' : '#ff6b86' };
   }
@@ -71,7 +76,7 @@ export const GAMES = [
       <circle r="62" fill="#3a1a2c"/><circle r="40" fill="#ffc857"/><circle r="14" fill="#7a4a07"/><circle cx="0" cy="-88" r="9" fill="#fff"/></g></svg>`,
   },
   {
-    id: 'blackjack', name: 'Blackjack', tag: 'Gegen die Bank', bg: '#0f2a2a', glow: 'rgba(61,245,178,.45)',
+    id: 'blackjack', name: 'Blackjack', live: true, serverOnly: true, tag: 'Gegen die Bank · 3 : 2', bg: '#0f2a2a', glow: 'rgba(61,245,178,.45)',
     art: `<svg viewBox="0 0 400 300" aria-hidden="true"><rect width="400" height="300" fill="#0f2a2a"/>
       <g transform="rotate(-10 160 150)"><rect x="100" y="70" width="120" height="168" rx="14" fill="#fff"/><text x="116" y="108" font-family="Unbounded,sans-serif" font-size="30" font-weight="700" fill="#151231">A</text><path d="M160 140 c-20 20 -30 30 -10 40 c8 4 10 0 10 -6 c0 6 2 10 10 6 c20 -10 10 -20 -10 -40z" fill="#151231"/></g>
       <g transform="rotate(9 250 150)"><rect x="190" y="70" width="120" height="168" rx="14" fill="#fff"/><text x="206" y="108" font-family="Unbounded,sans-serif" font-size="30" font-weight="700" fill="#ff3d6e">K</text><path d="M250 175 l-24 -26 a14 14 0 0 1 24 -14 a14 14 0 0 1 24 14z" fill="#ff3d6e"/></g>

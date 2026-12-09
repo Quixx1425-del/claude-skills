@@ -78,6 +78,7 @@ export class RemoteAccount {
     this.offset = u.now - Date.now(); // server clock decides the bonus
     this.ver = u.ver;
     this.mines = u.mines || null; // running Mines round (without mine positions)
+    this.blackjack = u.blackjack || null; // running blackjack round (without the deck / hidden card)
     this.state = {
       name: u.name, created: u.created, balance: u.balance, lastBonus: u.lastBonus,
       stats: u.stats, history: u.history, settings: { ...(this.state?.settings || {}), ...u.settings, ...(this._dirtySettings || {}) },
@@ -202,6 +203,17 @@ export class RemoteAccount {
     this.apply(data.user);
     this.emit('change');
     return data.sent;
+  }
+
+  // Blackjack: action is 'start' or one of hit/stand/double/split. When a round
+  // ends, its win stays hidden until the page has shown the dealer's cards and
+  // calls reveal(round.id).
+  async blackjackAction(action, body = {}) {
+    const data = await this.serial(() => api('blackjack/' + (action === 'start' ? 'start' : 'action'), action === 'start' ? body : { ...body, action }));
+    if (data.round) this.pending.set(data.round.id, { pay: data.round.pay, bet: data.round.bet, launched: true });
+    this.apply(data.user);
+    this.emit('change');
+    return data;
   }
 
   launch(roundId) {

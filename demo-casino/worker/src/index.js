@@ -6,6 +6,7 @@ import { STATIC } from './static.gen.js';
 import { RISKS, buildBoard, simulateDrop, payoutFor } from '../../js/plinko-engine.js';
 import { MINES_TILES, MINES_MIN, MINES_MAX, minesM100, safeTiles } from '../../js/mines-engine.js';
 import { FF_MODES, generateFall, ffPay, ffCost } from '../../js/freefall-engine.js';
+import { newShoe, startRound, act as bjAct, extraCost, totalBet, totalPay, publicState as publicBJ, handTotal } from '../../js/blackjack-engine.js';
 import {
   START_BALANCE, BONUS_AMOUNT, BONUS_INTERVAL, HISTORY_CAP, MIN_BET, MAX_BET, NAME_RE, newAccountState,
 } from '../../js/account.js';
@@ -71,6 +72,7 @@ function publicUser(u) {
     name: u.name, created: u.created, balance: u.balance, lastBonus: u.last_bonus, ver: u.ver,
     stats: JSON.parse(u.stats), history: JSON.parse(u.history), settings: JSON.parse(u.settings), now: Date.now(),
     mines: publicMines(u.game ? JSON.parse(u.game) : null),
+    blackjack: publicBJ(u.bj ? JSON.parse(u.bj) : null),
   };
 }
 // What the player may see of a running Mines round: never the mine positions.
@@ -82,13 +84,13 @@ function publicMines(g) {
 async function save(env, u, fields) {
   // Optimistic concurrency: only writes if nobody changed the row since we read it.
   const r = await env.DB.prepare(
-    'UPDATE users SET balance = ?, last_bonus = ?, stats = ?, history = ?, settings = ?, name = ?, name_key = ?, game = ?, ver = ver + 1 WHERE id = ? AND ver = ?',
+    'UPDATE users SET balance = ?, last_bonus = ?, stats = ?, history = ?, settings = ?, name = ?, name_key = ?, game = ?, bj = ?, ver = ver + 1 WHERE id = ? AND ver = ?',
   ).bind(fields.balance, fields.lastBonus, JSON.stringify(fields.stats), JSON.stringify(fields.history), JSON.stringify(fields.settings),
-    fields.name, fields.name.toLowerCase(), fields.game ? JSON.stringify(fields.game) : null, u.id, u.ver).run();
+    fields.name, fields.name.toLowerCase(), fields.game ? JSON.stringify(fields.game) : null, fields.bj ? JSON.stringify(fields.bj) : null, u.id, u.ver).run();
   return r.meta.changes === 1;
 }
 function fieldsOf(u) {
-  return { balance: u.balance, lastBonus: u.last_bonus, stats: JSON.parse(u.stats), history: JSON.parse(u.history), settings: JSON.parse(u.settings), name: u.name, game: u.game ? JSON.parse(u.game) : null };
+  return { balance: u.balance, lastBonus: u.last_bonus, stats: JSON.parse(u.stats), history: JSON.parse(u.history), settings: JSON.parse(u.settings), name: u.name, game: u.game ? JSON.parse(u.game) : null, bj: u.bj ? JSON.parse(u.bj) : null };
 }
 // Read-modify-write with retries when another request won the race.
 async function mutate(env, id, fn) {
@@ -100,7 +102,7 @@ async function mutate(env, id, fn) {
     const out = fn(f, u);
     if (out && out.error) return out;
     if (await save(env, u, f)) {
-      const fresh = { ...u, balance: f.balance, last_bonus: f.lastBonus, stats: JSON.stringify(f.stats), history: JSON.stringify(f.history), settings: JSON.stringify(f.settings), name: f.name, game: f.game ? JSON.stringify(f.game) : null, ver: u.ver + 1 };
+      const fresh = { ...u, balance: f.balance, last_bonus: f.lastBonus, stats: JSON.stringify(f.stats), history: JSON.stringify(f.history), settings: JSON.stringify(f.settings), name: f.name, game: f.game ? JSON.stringify(f.game) : null, bj: f.bj ? JSON.stringify(f.bj) : null, ver: u.ver + 1 };
       return { user: fresh, out };
     }
   }
@@ -369,6 +371,71 @@ async function leaderboard(env, req) {
   });
 }
 
+// ---------------------------------------------------------------- blackjack
+// The server deals from a freshly shuffled 6-deck shoe and keeps the deck and
+// the dealer's hidden card; every step is booked at once.
+function endBJ(f) {
+  const s = f.bj;
+  const bet = totalBet(s), pay = totalPay(s);
+  f.balance += pay;
+  const st = f.stats;
+  st.rounds += 1; st.paid += pay;
+  if (pay > bet) st.wins += 1; else if (pay < bet) st.losses += 1;
+  const m = Math.floor((pay * 100) / bet);
+  st.bestWin = Math.max(st.bestWin, pay - bet);
+  st.bestMult = Math.max(st.bestMult, m);
+  const round = {
+    id: s.id, t: Date.now(), g: 'blackjack', bet, pay, m, bal: f.balance,
+    hands: s.hands.map((h) => ({ total: handTotal(h.cards).total, result: h.result, bet: h.bet })),
+    dealer: handTotal(s.dealer).total,
+  };
+  f.history.unshift(round);
+  if (f.history.length > HISTORY_CAP) f.history.length = HISTORY_CAP;
+  const shown = publicBJ(s);
+  f.bj = null;
+  return { round, state: shown };
+}
+
+async function bjStart(env, req, me) {
+  const { bet } = await readJson(req);
+  if (!Number.isInteger(bet) || bet < MIN_BET) return fail(400, 'min', 'Mindesteinsatz: 0,10 $');
+  if (bet > MAX_BET) return fail(400, 'max', 'Höchsteinsatz: 1.000.000 $');
+  const shoe = newShoe(randomInt);
+  const r = await mutate(env, me.id, (f) => {
+    if (f.bj) return { error: fail(409, 'active', 'Es läuft bereits eine Runde.') };
+    if (bet > f.balance) return { error: fail(400, 'funds', 'Nicht genug Guthaben für diesen Einsatz.') };
+    f.balance -= bet;
+    f.stats.wagered += bet;
+    const t = Date.now();
+    f.bj = { ...startRound(shoe, bet), id: `b${t.toString(36)}${randomInt(1e9).toString(36)}`, t };
+    if (f.bj.over) return endBJ(f);
+    return { state: publicBJ(f.bj) };
+  });
+  if (r.error) return r.error;
+  return json({ api: true, ok: true, state: r.out.state, round: r.out.round || null, user: publicUser(r.user) });
+}
+
+const BJ_ACTIONS = new Set(['hit', 'stand', 'double', 'split']);
+async function bjAction(env, req, me) {
+  const { id, action } = await readJson(req);
+  if (!BJ_ACTIONS.has(action)) return fail(400, 'action', 'Unbekannte Aktion');
+  const r = await mutate(env, me.id, (f) => {
+    const s = f.bj;
+    if (!s || (id && id !== s.id)) return { error: fail(409, 'nogame', 'Keine laufende Runde.') };
+    const pub = publicBJ(s);
+    if (!pub.can[action]) return { error: fail(400, 'notallowed', 'Das geht gerade nicht.') };
+    const extra = extraCost(s, action);
+    if (extra > f.balance) return { error: fail(400, 'funds', 'Nicht genug Guthaben zum ' + (action === 'split' ? 'Teilen.' : 'Verdoppeln.')) };
+    f.balance -= extra;
+    f.stats.wagered += extra;
+    bjAct(s, action);
+    if (s.over) return endBJ(f);
+    return { state: publicBJ(s) };
+  });
+  if (r.error) return r.error;
+  return json({ api: true, ok: true, state: r.out.state, round: r.out.round || null, user: publicUser(r.user) });
+}
+
 // ---------------------------------------------------------------- players & transfers
 // Public profile of a player (stats and the last rounds), opened from the ranking.
 async function player(env, url, me) {
@@ -472,6 +539,8 @@ export default {
       if (route === 'POST /api/mines/reveal') return await minesReveal(env, req, me);
       if (route === 'POST /api/mines/cashout') return await minesCashout(env, req, me);
       if (route === 'POST /api/freefall') return await freefall(env, req, me);
+      if (route === 'POST /api/blackjack/start') return await bjStart(env, req, me);
+      if (route === 'POST /api/blackjack/action') return await bjAction(env, req, me);
       if (route === 'POST /api/settings') return await settings(env, req, me);
       if (route === 'POST /api/rename') return await rename(env, req, me);
       return fail(404, 'notfound', 'Unbekannte Anfrage');
