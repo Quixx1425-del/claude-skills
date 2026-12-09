@@ -89,6 +89,7 @@ export function renderChicken(app) {
   function buildRoad(dk) {
     const d = CHICKEN_DIFFS[dk];
     view = { diff: dk, lane: 0, cars: new Set() };
+    $$('.ch-missed', road).forEach((x) => x.remove());
     track.innerHTML = `<div class="ch-side start"><div class="ch-curb"></div></div>
       ${Array.from({ length: d.lanes }, (_, i) => `<div class="ch-lane" data-lane="${i + 1}"><div class="ch-gate"></div><div class="ch-hole"><span></span></div><div class="ch-mult">${fmtMult(chickenM100(dk, i + 1))}</div></div>`).join('')}
       <div class="ch-side finish"><div class="ch-egg"><svg viewBox="0 0 60 76" aria-hidden="true"><ellipse cx="30" cy="42" rx="24" ry="31" fill="#ffd23f" stroke="#8a4b00" stroke-width="3"/><ellipse cx="21" cy="30" rx="6" ry="10" fill="#fff6c4" opacity=".8"/></svg></div></div>
@@ -114,6 +115,31 @@ export function renderChicken(app) {
       ln.classList.toggle('next', !lostAt && i === upTo + 1 && !!game());
       ln.classList.toggle('lost', i === lostAt);
     });
+  }
+  // after cashing out: how far the chicken could have gone (the server sends the car lane)
+  function showMissed(res) {
+    if (!res || res.lost || !res.car || !view) return;
+    const dk = res.round.diff, D = CHICKEN_DIFFS[dk], made = res.round.lanes;
+    const reach = Math.min(D.lanes, res.car - 1);
+    $$('.ch-lane', track).forEach((ln) => {
+      const i = +ln.dataset.lane;
+      ln.classList.toggle('could', i > made && i <= reach);
+      ln.classList.toggle('carlane', i === res.car);
+      if (i > made && i <= res.car) view.cars.add(i);
+    });
+    // pan along the road so the lanes it could have made (and the car) come into view
+    const endLane = Math.min(D.lanes, res.car);
+    const max = Math.max(0, START_W() + D.lanes * laneW() + START_W() - road.clientWidth);
+    const x = Math.min(max, Math.max(view.offset || 0, laneX(endLane) - road.clientWidth * 0.75));
+    if (x > (view.offset || 0) + 4) setTimeout(() => { if (view && view.diff === dk && !game()) { track.style.transition = 'transform 1.2s var(--ease)'; track.style.transform = `translateX(${-x}px)`; view.offset = x; setTimeout(() => { track.style.transition = ''; }, 1300); } }, 700);
+    if (res.car <= D.lanes) setTimeout(() => { if (view && view.diff === dk && !game()) driveCar(res.car, { hit: true }); }, x > (view.offset || 0) + 4 ? 1700 : 350);
+    let text;
+    if (res.car > D.lanes) text = `Du hättest alle ${D.lanes} Spuren geschafft (${fmtMult(chickenM100(dk, D.lanes))})!`;
+    else if (reach > made) text = `Du hättest bis Spur ${reach} kommen können (${fmtMult(chickenM100(dk, reach))}). In Spur ${res.car} kam das Auto.`;
+    else text = `Perfekt ausgestiegen! In Spur ${res.car} wäre das Auto gekommen.`;
+    const b = h(`<div class="ch-missed ${reach > made ? '' : 'good'}"></div>`);
+    b.textContent = text;
+    road.append(b);
   }
   function driveCar(lane, { hit = false } = {}) {
     const ln = $(`.ch-lane[data-lane="${lane}"]`, track);
@@ -255,7 +281,7 @@ export function renderChicken(app) {
     const g = game();
     if (!g) return;
     const data = await call('cashout', { id: g.id });
-    if (data && data.result) { shownEnd = data.result; celebrate(); markLanes(data.result.round.lanes, 0); showResult(data.result); sfx.land(data.result.round.m / 100); }
+    if (data && data.result) { shownEnd = data.result; celebrate(); markLanes(data.result.round.lanes, 0); showResult(data.result); showMissed(data.result); sfx.land(data.result.round.m / 100); }
   }
 
   // ---------- auto ----------
@@ -275,7 +301,7 @@ export function renderChicken(app) {
     await wait(60);
     for (let i = 1; i <= res.round.lanes && alive; i++) await animateStep(i, res.lost && i === res.round.lanes, true);
     acc.reveal(res.round.id);
-    if (!res.lost) { celebrate(); sfx.land(res.round.m / 100); }
+    if (!res.lost) { celebrate(); sfx.land(res.round.m / 100); showMissed(res); }
     showResult(res);
     return true;
   }

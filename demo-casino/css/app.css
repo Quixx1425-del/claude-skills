@@ -997,3 +997,11 @@ p { margin: 0; }
 .lb-sttext.play { color: var(--mint); } .lb-sttext.on { color: var(--gold); }
 .lb-step .lb-sttext { margin-top: -2px; }
 .lb-row .lb-name .lb-sttext { margin-top: 2px; }
+/* Hühnerlauf: how far it could have gone */
+.ch-lane.could { background: repeating-linear-gradient(135deg, rgba(255, 210, 63, .10) 0 14px, rgba(255, 210, 63, .03) 14px 28px), #2b2f45; }
+.ch-lane.could .ch-mult { color: var(--gold); border: 1px dashed rgba(255, 210, 63, .7); background: rgba(255, 210, 63, .1); }
+.ch-lane.carlane { background: #3a1c2a; }
+.ch-lane.carlane .ch-mult { color: var(--loss); background: rgba(255, 61, 110, .15); }
+.ch-missed { position: absolute; left: 50%; top: 14px; z-index: 5; transform: translateX(-50%); max-width: calc(100% - 24px); padding: 9px 16px; border-radius: 14px; background: rgba(20, 16, 44, .92); border: 1px solid rgba(255, 210, 63, .6); color: #ffe7a0; font: 800 14px/1.35 var(--font); text-align: center; box-shadow: 0 10px 30px -10px rgba(0, 0, 0, .7); animation: pop .35s var(--ease); }
+.ch-missed.good { border-color: rgba(61, 245, 178, .6); color: var(--mint); }
+@media (max-width: 720px) { .ch-missed { font-size: 12px; padding: 7px 10px; top: 8px; } }
