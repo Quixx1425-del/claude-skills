@@ -11,6 +11,10 @@ export function roundInfo(r) {
   if (r.g === 'mines') {
     return { game: 'Mines', detail: `${r.mines} ${r.mines === 1 ? 'Mine' : 'Minen'} · ${r.picks} ${r.picks === 1 ? 'Feld' : 'Felder'}`, color: r.pay > 0 ? '#5ff7c4' : '#ff6b86' };
   }
+  if (r.g === 'pcrash') {
+    const x = (v) => (v / 100).toFixed(2).replace('.', ',') + '×';
+    return { game: 'Live-Crash', detail: `${r.players} Spieler · ${r.cash ? `raus bei ${x(r.cash)}` : 'gecrasht'} · Crash bei ${x(r.crash)}`, color: r.pay > r.bet ? '#ffc857' : r.pay === r.bet ? '#8a83b2' : '#ff6b86' };
+  }
   if (r.g === 'chicken') {
     const D = { easy: 'Leicht', medium: 'Mittel', hard: 'Schwer', expert: 'Experte' };
     return { game: 'Hühnerlauf', detail: `${D[r.diff] || ''} · ${r.pay ? `${r.lanes} ${r.lanes === 1 ? 'Spur' : 'Spuren'} geschafft` : `Unfall in Spur ${r.lanes}`}`, color: r.pay ? '#5ff7c4' : '#ff6b86' };

@@ -20,7 +20,7 @@ import { renderKeno } from './views/keno.js';
 import { renderChicken } from './views/chicken.js';
 import { renderMissions } from './views/missions.js';
 import { renderLottery } from './views/lottery.js';
-import { renderParty, showInvite } from './views/party.js';
+import { renderParty, showInvite, showGameCall } from './views/party.js';
 import { renderScratch } from './views/scratch.js';
 import { renderProfile } from './views/profile.js';
 import { renderSettings } from './views/settings.js';
@@ -310,16 +310,18 @@ function start(state, isNew = false) {
   // The server holds this request up to 20 s and answers at once when a party
   // invitation (or money from a player) arrives; a full refresh at least once a minute.
   if (app.store.mode === 'server') {
-    let live = true, since = 0, lastRefresh = Date.now();
+    let live = true, since = 0, sinceGame = 0, lastRefresh = Date.now();
     const pause = (ms) => new Promise((r) => setTimeout(r, ms));
     app.cleanup.push(() => { live = false; });
     (async () => {
       while (live) {
         if (document.visibilityState !== 'visible' || acc.locked) { await pause(2000); continue; }
         let d;
-        try { d = await api('party/wait?since=' + since); } catch { await pause(8000); continue; }
+        try { d = await api(`party/wait?since=${since}&sinceGame=${sinceGame}`); } catch { await pause(8000); continue; }
         if (!live) break;
         for (const inv of d.invites || []) { since = Math.max(since, inv.id); showInvite(app, inv, d.now); }
+        // a party game starts: on the party page it shows there, elsewhere as a call at the top right
+        for (const g of d.games || []) { sinceGame = Math.max(sinceGame, g.id); if (location.hash !== '#party') showGameCall(app, g, d.now); else window.dispatchEvent(new Event('party-game')); }
         if (d.gifts || Date.now() - lastRefresh > 60000) { lastRefresh = Date.now(); await acc.refresh().catch(() => {}); }
         if (d.gifts) await pause(3000); // gifts not yet picked up (e.g. a ball still falling): don't ask again at once
       }

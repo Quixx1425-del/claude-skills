@@ -49,7 +49,7 @@ async function noteIp(env, req, u) {
   const ip = clientIp(req);
   if (ip && u.last_ip !== ip) await env.DB.prepare('UPDATE users SET last_ip = ? WHERE id = ?').bind(ip, u.id).run();
 }
-const SETTINGS_KEYS = { sound: 'boolean', reduceMotion: 'boolean', risk: 'string', bet: 'number', mines: 'number', ffAnte: 'boolean', ffTurbo: 'boolean', wheelRisk: 'string', rChip: 'number', diceTarget: 'number', diceOver: 'boolean', limboTarget: 'number', slotsTurbo: 'boolean', kenoPicks: 'object', chickenDiff: 'string' };
+const SETTINGS_KEYS = { sound: 'boolean', reduceMotion: 'boolean', risk: 'string', bet: 'number', mines: 'number', ffAnte: 'boolean', ffTurbo: 'boolean', wheelRisk: 'string', rChip: 'number', diceTarget: 'number', diceOver: 'boolean', limboTarget: 'number', slotsTurbo: 'boolean', kenoPicks: 'object', chickenDiff: 'string', pcStake: 'number' };
 
 const enc = new TextEncoder();
 const b64 = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf)));
@@ -757,20 +757,142 @@ async function partyLeave(env, me) {
   if (p) { if (p.host_id === me.id) await disband(env, p.id); else await env.DB.prepare('DELETE FROM party_members WHERE user_id = ?').bind(me.id).run(); }
   return json({ api: true, ok: true, party: null });
 }
+// ---- party live crash: same stake for everyone, highest cash-out before the
+// crash takes the whole pot; if nobody gets out in time, everyone gets the stake back.
+const PG_JOIN_MS = 15000, PG_COUNTDOWN_MS = 3000;
+const PG_STAKES = [100, 500, 1000, 5000, 10000, 50000, 100000];
+async function pgCurrent(env, partyId) {
+  return env.DB.prepare('SELECT * FROM party_games WHERE party_id = ? ORDER BY id DESC LIMIT 1').bind(partyId).first();
+}
+// moves a game along: join → run (or cancelled), run → done (settled)
+async function pgAdvance(env, g, now = Date.now()) {
+  if (!g) return g;
+  if (g.status === 'join' && now >= g.join_until) {
+    const n = (await env.DB.prepare('SELECT COUNT(*) AS n FROM party_game_players WHERE game_id = ?').bind(g.id).first()).n;
+    if (n < 2) {
+      const r = await env.DB.prepare("UPDATE party_games SET status = 'cancelled', result = ? WHERE id = ? AND status = 'join'").bind(JSON.stringify({ reason: 'Zu wenige Mitspieler' }), g.id).run();
+      if (r.meta.changes) {
+        const ps = await env.DB.prepare('SELECT user_id FROM party_game_players WHERE game_id = ?').bind(g.id).all();
+        for (const pl of ps.results) await env.DB.prepare('UPDATE users SET balance = balance + ?, ver = ver + 1 WHERE id = ?').bind(g.stake, pl.user_id).run();
+      }
+    } else {
+      const c100 = crashPoint(crypto.getRandomValues(new Uint32Array(1))[0] / 4294967296);
+      await env.DB.prepare("UPDATE party_games SET status = 'run', t0 = ?, c100 = ? WHERE id = ? AND status = 'join'").bind(g.join_until + PG_COUNTDOWN_MS, c100, g.id).run();
+    }
+    g = await env.DB.prepare('SELECT * FROM party_games WHERE id = ?').bind(g.id).first();
+  }
+  if (g.status === 'run' && now >= g.t0 + timeFor(g.c100)) {
+    const ps = (await env.DB.prepare('SELECT user_id, name, cash100 FROM party_game_players WHERE game_id = ?').bind(g.id).all()).results;
+    const pot = g.stake * ps.length;
+    const out = ps.filter((x) => x.cash100);
+    const best = out.length ? Math.max(...out.map((x) => x.cash100)) : 0;
+    const winners = best ? out.filter((x) => x.cash100 === best) : [];
+    const result = { pot, crash: g.c100, best, winners: winners.map((w) => w.name), refund: !winners.length };
+    const r = await env.DB.prepare("UPDATE party_games SET status = 'done', result = ? WHERE id = ? AND status = 'run'").bind(JSON.stringify(result), g.id).run();
+    if (r.meta.changes) {
+      const share = winners.length ? Math.floor(pot / winners.length) : 0;
+      for (const pl of ps) {
+        const win = winners.some((w) => w.user_id === pl.user_id);
+        const pay = winners.length ? (win ? share : 0) : g.stake;
+        await mutate(env, pl.user_id, (f) => {
+          f.balance += pay;
+          const st = f.stats;
+          st.rounds += 1; st.wagered += g.stake; st.paid += pay;
+          if (pay > g.stake) st.wins += 1; else if (pay < g.stake) st.losses += 1;
+          st.bestWin = Math.max(st.bestWin, pay - g.stake);
+          const t = Date.now();
+          const round = { id: `pc${g.id}u${pl.user_id}`, t, g: 'pcrash', bet: g.stake, pay, m: Math.floor((pay * 100) / g.stake), crash: g.c100, cash: pl.cash100 || 0, players: ps.length, bal: f.balance };
+          f.history.unshift(round);
+          if (f.history.length > HISTORY_CAP) f.history.length = HISTORY_CAP;
+          return true;
+        });
+      }
+    }
+    g = await env.DB.prepare('SELECT * FROM party_games WHERE id = ?').bind(g.id).first();
+  }
+  return g;
+}
+async function pgView(env, g, me) {
+  if (!g) return null;
+  const ps = (await env.DB.prepare('SELECT user_id, name, cash100 FROM party_game_players WHERE game_id = ? ORDER BY rowid').bind(g.id).all()).results;
+  const done = g.status === 'done' || g.status === 'cancelled';
+  return {
+    id: g.id, game: g.game, stake: g.stake, status: g.status, joinUntil: g.join_until, t0: g.t0,
+    crash: done ? g.c100 : null, result: g.result ? JSON.parse(g.result) : null,
+    players: ps.map((x) => ({ name: x.name, me: x.user_id === me.id, cash: x.cash100 })),
+    joined: ps.some((x) => x.user_id === me.id),
+  };
+}
+async function pgGet(env, me) {
+  const now = Date.now();
+  const p = await partyOf(env, me.id);
+  if (!p) return json({ api: true, ok: true, now, game: null });
+  let g = await pgAdvance(env, await pgCurrent(env, p.id), now);
+  // finished games stay visible for a minute
+  if (g && (g.status === 'done' || g.status === 'cancelled') && now - (g.t0 || g.join_until) > 90000) g = null;
+  return json({ api: true, ok: true, now, game: await pgView(env, g, me) });
+}
+async function pgStart(env, req, me) {
+  const { game, stake } = await readJson(req);
+  if (game !== 'crash') return fail(400, 'game', 'Dieses Spiel gibt es noch nicht.');
+  if (!PG_STAKES.includes(stake)) return fail(400, 'stake', 'Ungültiger Einsatz');
+  const now = Date.now();
+  const p = await partyOf(env, me.id);
+  if (!p || p.host_id !== me.id) return fail(403, 'nohost', 'Nur der Gastgeber kann ein Spiel starten.');
+  const n = (await env.DB.prepare('SELECT COUNT(*) AS n FROM party_members WHERE party_id = ?').bind(p.id).first()).n;
+  if (n < 2) return fail(400, 'alone', 'Lade zuerst mindestens einen Freund in die Party ein.');
+  const cur = await pgAdvance(env, await pgCurrent(env, p.id), now);
+  if (cur && (cur.status === 'join' || cur.status === 'run')) return fail(409, 'running', 'Es läuft schon ein Spiel.');
+  const paid = await env.DB.prepare('UPDATE users SET balance = balance - ?, ver = ver + 1 WHERE id = ? AND balance >= ?').bind(stake, me.id, stake).run();
+  if (!paid.meta.changes) return fail(400, 'funds', 'Nicht genug Guthaben für diesen Einsatz.');
+  const g = await env.DB.prepare("INSERT INTO party_games (party_id, game, stake, status, created, join_until) VALUES (?, 'crash', ?, 'join', ?, ?) RETURNING *").bind(p.id, stake, now, now + PG_JOIN_MS).first();
+  await env.DB.prepare('INSERT INTO party_game_players (game_id, user_id, name) VALUES (?, ?, ?)').bind(g.id, me.id, me.name).run();
+  const u = await env.DB.prepare('SELECT * FROM users WHERE id = ?').bind(me.id).first();
+  return json({ api: true, ok: true, now, game: await pgView(env, g, me), user: publicUser(u) });
+}
+async function pgJoin(env, req, me) {
+  const { id } = await readJson(req);
+  const now = Date.now();
+  const p = await partyOf(env, me.id);
+  const g = p && await env.DB.prepare('SELECT * FROM party_games WHERE id = ? AND party_id = ?').bind(id, p.id).first();
+  if (!g) return fail(404, 'nogame', 'Dieses Spiel gibt es nicht.');
+  if (g.status !== 'join' || now >= g.join_until) return fail(409, 'late', 'Zu spät, die Runde hat schon begonnen.');
+  if (await env.DB.prepare('SELECT 1 AS x FROM party_game_players WHERE game_id = ? AND user_id = ?').bind(g.id, me.id).first()) return fail(409, 'joined', 'Du bist schon dabei.');
+  const paid = await env.DB.prepare('UPDATE users SET balance = balance - ?, ver = ver + 1 WHERE id = ? AND balance >= ?').bind(g.stake, me.id, g.stake).run();
+  if (!paid.meta.changes) return fail(400, 'funds', 'Nicht genug Guthaben für diesen Einsatz.');
+  await env.DB.prepare('INSERT INTO party_game_players (game_id, user_id, name) VALUES (?, ?, ?)').bind(g.id, me.id, me.name).run();
+  const u = await env.DB.prepare('SELECT * FROM users WHERE id = ?').bind(me.id).first();
+  return json({ api: true, ok: true, now, game: await pgView(env, g, me), user: publicUser(u) });
+}
+async function pgCashout(env, req, me) {
+  const { id } = await readJson(req);
+  const now = Date.now();
+  const g = await env.DB.prepare('SELECT * FROM party_games WHERE id = ?').bind(id).first();
+  if (!g || g.status !== 'run' || now < g.t0) return fail(409, 'norun', 'Die Runde läuft gerade nicht.');
+  if (now >= g.t0 + timeFor(g.c100)) return fail(409, 'crashed', 'Zu spät, es ist schon gecrasht!');
+  const m = multAt(now - g.t0);
+  const r = await env.DB.prepare('UPDATE party_game_players SET cash100 = ? WHERE game_id = ? AND user_id = ? AND cash100 IS NULL').bind(m, g.id, me.id).run();
+  if (!r.meta.changes) return fail(409, 'out', 'Du bist schon ausgestiegen.');
+  return json({ api: true, ok: true, now, cash: m, game: await pgView(env, g, me) });
+}
+
 // Long poll: answers as soon as there is a new invitation (or money from a
 // player) and otherwise after about 20 seconds. Replaces the page's old
 // 20-second refresh, so it costs no extra requests.
 async function partyWait(env, url, me) {
-  const since = +url.searchParams.get('since') || 0;
+  const since = +url.searchParams.get('since') || 0, sinceGame = +url.searchParams.get('sinceGame') || 0;
   const end = Date.now() + 20000;
   for (;;) {
     const now = Date.now();
-    const [inv, gifts] = await env.DB.batch([
+    const [inv, gifts, games] = await env.DB.batch([
       env.DB.prepare("SELECT id, from_name, expires FROM party_invites WHERE to_id = ? AND status = 'pending' AND expires > ? AND id > ? ORDER BY id").bind(me.id, now, since),
       env.DB.prepare('SELECT COUNT(*) AS n FROM transfers WHERE to_id = ? AND seen = 0').bind(me.id),
+      // a party game I can still join
+      env.DB.prepare("SELECT g.id, g.game, g.stake, g.join_until, (SELECT name FROM party_members WHERE user_id = pa.host_id) AS host FROM party_members m JOIN party_games g ON g.party_id = m.party_id JOIN parties pa ON pa.id = g.party_id WHERE m.user_id = ? AND g.status = 'join' AND g.join_until > ? AND g.id > ? AND NOT EXISTS (SELECT 1 FROM party_game_players x WHERE x.game_id = g.id AND x.user_id = ?)").bind(me.id, now, sinceGame, me.id),
     ]);
-    if (inv.results.length || gifts.results[0].n || now > end) {
-      return json({ api: true, ok: true, now, invites: inv.results.map((i) => ({ id: i.id, from: i.from_name, expires: i.expires })), gifts: gifts.results[0].n });
+    if (inv.results.length || gifts.results[0].n || games.results.length || now > end) {
+      return json({ api: true, ok: true, now, invites: inv.results.map((i) => ({ id: i.id, from: i.from_name, expires: i.expires })), gifts: gifts.results[0].n,
+        games: games.results.map((x) => ({ id: x.id, game: x.game, stake: x.stake, until: x.join_until, host: x.host })) });
     }
     await new Promise((r) => setTimeout(r, 1500));
   }
@@ -1167,6 +1289,10 @@ export default {
       if (route === 'POST /api/party/invite') return await partyInvite(env, req, me);
       if (route === 'POST /api/party/respond') return await partyRespond(env, req, me);
       if (route === 'POST /api/party/leave') return await partyLeave(env, me);
+      if (route === 'GET /api/party/game') return await pgGet(env, me);
+      if (route === 'POST /api/party/game/start') return await pgStart(env, req, me);
+      if (route === 'POST /api/party/game/join') return await pgJoin(env, req, me);
+      if (route === 'POST /api/party/game/cashout') return await pgCashout(env, req, me);
       if (route === 'POST /api/send') return await send(env, req, me);
       if (route === 'GET /api/transfers') return await transfers(env, me);
       if (route === 'POST /api/play') return await play(env, req, me);
