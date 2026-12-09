@@ -34,7 +34,8 @@ const SKY_PAD = 450;      // the sky reaches this far beyond the ground scene on
 // lands, well away from everything), the bonus spots in between.
 const ZONE_X = { tramp: 480, truck: 760, tower: 1100, dome: 1530 };   // centre of each picture
 const LAND_X = { tramp: 480, truck: 760 - 57, tower: 1100, dome: 1530 - 68, friend: 135 }; // where he touches down
-const GRASS_X = [60, 135, 1910, 1970];
+// no bonus spot is drawn on a plain landing, so he simply lands in the middle (the camera centres on him)
+const GRASS_X = [1000, 1020, 1040];
 const OUT = '#1f1d26';
 const toV = (y) => FF.PLANE_Y + (y - FF.PLANE_Y) * DEPTH_K;   // server depth -> drawn depth
 const toE = (y) => FF.PLANE_Y + (y - FF.PLANE_Y) / DEPTH_K;   // drawn depth -> server depth
@@ -547,13 +548,13 @@ const VILLA_IMG = loadImg('/img/zone_villa.webp');
 const MONEY_IMG = loadImg('/img/zone_money.webp');
 const VIKING_IMG = loadImg('/img/viking.webp');
 const AWARD_IMG = loadImg('/img/award.webp');
-const GROUND_LINE = 123, GROUND_X = -150;
+const GROUND_LINE = 123, GROUND_X = 1020 - 550 - 3 * 1100; // one copy is centred on the plain landing spot (seams far away)
 function drawGround(c, t, S) {
   if (ready(GROUND_IMG)) {
     const w = GROUND_IMG.naturalWidth, h = GROUND_IMG.naturalHeight;
     c.fillStyle = '#5d9236'; c.fillRect(-SKY_PAD - 400, G + h - GROUND_LINE - 2, W_WORLD + 2 * SKY_PAD + 800, 900);
     // the picture simply repeated side by side, over the whole world and the sky pad
-    for (let k = -2; k <= Math.ceil((W_WORLD + SKY_PAD + 600 - GROUND_X) / w); k++) {
+    for (let k = 0; k <= Math.ceil((W_WORLD + SKY_PAD + 600 - GROUND_X) / w); k++) {
       c.drawImage(GROUND_IMG, GROUND_X + k * w, G - GROUND_LINE, w, h);
     }
   } else drawGroundDrawn(c);
