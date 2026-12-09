@@ -7,23 +7,10 @@ import { MIN_BET, MAX_BET, GameError } from '../account.js';
 import { h, $, $$, fmtMoney, fmtSigned, parseMoney, centsToInput, toast } from '../ui.js';
 import { sfx } from '../sound.js';
 
-const CHICK = `<svg viewBox="0 0 80 80" aria-hidden="true"><g stroke="#1a1238" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round">
-  <path d="M30 62v10M27 72h7M44 62v10M41 72h7" stroke="#f08a00" stroke-width="3.4"/>
-  <path d="M14 40c0-14 10-22 24-22 4-9 12-12 18-10 7 2 9 10 7 17-1 4 1 6 4 8 4 3 4 9 0 13-6 12-20 18-32 16C21 60 14 52 14 40z" fill="#ffffff"/>
-  <path d="M22 44c4 8 14 10 22 6-6-1-12-5-14-12-3 1-6 3-8 6z" fill="#eef0f8"/>
-  <path d="M50 10c1-5 6-7 9-4 3-3 8-1 8 3 3 1 3 6 0 7l-14 1z" fill="#ff3d55"/>
-  <path d="M66 25l10 3-10 4z" fill="#ffb21a"/>
-  <path d="M63 34c3 1 3 6 0 7-2-1-3-5 0-7z" fill="#ff3d55"/>
-  <circle cx="58" cy="22" r="2.6" fill="#1a1238" stroke="none"/><circle cx="58.9" cy="21.1" r=".9" fill="#fff" stroke="none"/>
-  </g></svg>`;
-const CAR_COLORS = ['#3d8bff', '#ff5c8a', '#ffc857', '#3df5b2', '#b98cff', '#ff9a3d'];
-const car = (col) => `<svg viewBox="0 0 60 104" aria-hidden="true"><g stroke="#1a1238" stroke-width="2.6" stroke-linejoin="round">
-  <rect x="3" y="16" width="8" height="18" rx="3" fill="#1a1238"/><rect x="49" y="16" width="8" height="18" rx="3" fill="#1a1238"/>
-  <rect x="3" y="70" width="8" height="18" rx="3" fill="#1a1238"/><rect x="49" y="70" width="8" height="18" rx="3" fill="#1a1238"/>
-  <rect x="7" y="4" width="46" height="96" rx="16" fill="${col}"/>
-  <path d="M13 62h34l-4 16H17z" fill="#bfe6ff"/><path d="M15 26h30l-3-12H18z" fill="#bfe6ff"/>
-  <rect x="14" y="30" width="32" height="30" rx="6" fill="${col}" style="filter:brightness(1.12)"/>
-  <circle cx="16" cy="94" r="3.6" fill="#fff6c4"/><circle cx="44" cy="94" r="3.6" fill="#fff6c4"/></g></svg>`;
+// the player's own artwork: img/chicken.webp and ten cars side by side in img/cars.webp
+const CHICK = '<img src="/img/chicken.webp" alt="" draggable="false">';
+const CAR_COUNT = 10;
+const car = (i) => `<i style="background-position:${(i * 100) / (CAR_COUNT - 1)}% 0"></i>`;
 const AUTO_N = [10, 25, 50, 100];
 
 export function renderChicken(app) {
@@ -131,7 +118,7 @@ export function renderChicken(app) {
   function driveCar(lane, { hit = false } = {}) {
     const ln = $(`.ch-lane[data-lane="${lane}"]`, track);
     if (!ln) return null;
-    const c = h(`<div class="ch-car${hit ? ' hit' : ''}">${car(CAR_COLORS[Math.floor(Math.random() * CAR_COLORS.length)])}</div>`);
+    const c = h(`<div class="ch-car${hit ? ' hit' : ''}">${car(Math.floor(Math.random() * CAR_COUNT))}</div>`);
     c.style.animationDuration = hit ? '0.55s' : `${0.9 + Math.random() * 0.7}s`;
     ln.append(c);
     if (!hit) c.addEventListener('animationend', () => c.remove());

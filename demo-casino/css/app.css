@@ -833,21 +833,21 @@ p { margin: 0; }
 .ch-lane.lost .ch-mult { background: rgba(255, 61, 110, .2); color: var(--loss); }
 .ch-gate { position: absolute; left: 8%; right: 8%; top: 14%; height: 14px; border-radius: 7px; background: repeating-linear-gradient(90deg, #ff5c5c 0 12px, #fff 12px 24px); box-shadow: 0 0 0 2px #1a1238; transform: scaleX(0); transition: transform .3s var(--ease); }
 .ch-lane.done .ch-gate { transform: scaleX(1); }
-.ch-car { position: absolute; left: 50%; top: -120px; width: 58%; transform: translateX(-50%); animation: chCar 1.2s linear forwards; z-index: 2; pointer-events: none; }
-.ch-car svg { width: 100%; height: auto; display: block; filter: drop-shadow(0 8px 6px rgba(0, 0, 0, .35)); }
+.ch-car { position: absolute; left: 50%; top: -140px; width: 62%; transform: translateX(-50%); animation: chCar 1.2s linear forwards; z-index: 2; pointer-events: none; }
+.ch-car i { display: block; width: 100%; aspect-ratio: 110 / 167; background: url(/img/cars.webp) 0 0 / 1000% 100% no-repeat; filter: drop-shadow(0 8px 6px rgba(0, 0, 0, .35)); }
 @keyframes chCar { to { top: 110%; } }
 .ch-car.hit { animation: chHit .55s cubic-bezier(.3, .1, .6, 1) forwards; }
 @keyframes chHit { to { top: calc(50% - 90px); } }
-.ch-chick { position: absolute; top: 50%; width: 76px; height: 76px; transform: translate(-50%, -62%); transition: left .28s var(--ease); z-index: 3; pointer-events: none; }
-.ch-chick svg { width: 100%; height: 100%; filter: drop-shadow(0 6px 4px rgba(0, 0, 0, .35)); }
-.ch-chick.hop svg { animation: chHop .3s ease-out; }
+.ch-chick { position: absolute; top: 50%; width: 86px; height: 86px; transform: translate(-50%, -62%); transition: left .28s var(--ease); z-index: 3; pointer-events: none; }
+.ch-chick img { width: 100%; height: 100%; object-fit: contain; display: block; filter: drop-shadow(0 6px 4px rgba(0, 0, 0, .35)); user-select: none; }
+.ch-chick.hop img { animation: chHop .3s ease-out; }
 @keyframes chHop { 40% { transform: translateY(-22px) scale(1.04, .96); } 100% { transform: none; } }
-.ch-chick.splat svg { animation: chSplat .4s ease-out forwards; }
+.ch-chick.splat img { animation: chSplat .4s ease-out forwards; }
 @keyframes chSplat { to { transform: translateY(18px) rotate(-90deg) scale(1.1, .5); opacity: .85; filter: grayscale(.6) brightness(.8); } }
-.ch-chick.win svg { animation: chWin .7s ease-in-out 2; }
+.ch-chick.win img { animation: chWin .7s ease-in-out 2; }
 @keyframes chWin { 30% { transform: translateY(-26px) rotate(-8deg); } 60% { transform: translateY(0) rotate(6deg); } }
 @media (max-width: 720px) {
   .ch-road { min-height: 300px; }
-  .ch-chick { width: 60px; height: 60px; }
+  .ch-chick { width: 66px; height: 66px; }
   .ch-mult { top: calc(50% + 40px); font-size: 12px; padding: 5px 7px; }
 }
