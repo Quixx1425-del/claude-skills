@@ -11,6 +11,10 @@ export function roundInfo(r) {
   if (r.g === 'mines') {
     return { game: 'Mines', detail: `${r.mines} ${r.mines === 1 ? 'Mine' : 'Minen'} · ${r.picks} ${r.picks === 1 ? 'Feld' : 'Felder'}`, color: r.pay > 0 ? '#5ff7c4' : '#ff6b86' };
   }
+  if (r.g === 'limbo') {
+    const x = (v) => (v / 100).toFixed(2).replace('.', ',') + '×';
+    return { game: 'Limbo', detail: `${x(r.result)} · Ziel ${x(r.target)}`, color: r.m ? '#3df5b2' : '#ff6b86' };
+  }
   if (r.g === 'dice') {
     const f = (v) => (v / 100).toFixed(2).replace('.', ',');
     return { game: 'Dice', detail: `${f(r.roll)} · ${r.over ? 'über' : 'unter'} ${f(r.target)}`, color: r.m ? '#3df5b2' : '#ff6b86' };
@@ -97,7 +101,7 @@ export const GAMES = [
       <text x="330" y="270" text-anchor="end" font-family="Unbounded,sans-serif" font-size="34" font-weight="700" fill="#3df5b2">21</text></svg>`,
   },
   {
-    id: 'limbo', name: 'Limbo', tag: 'Ziel-Multiplikator', bg: '#1a1c45', glow: 'rgba(143,240,255,.5)',
+    id: 'limbo', img: '/img/thumb_limbo.webp', name: 'Limbo', live: true, serverOnly: true, tag: 'Ziel-Multiplikator · bis 10.000×', bg: '#1a1c45', glow: 'rgba(143,240,255,.5)',
     art: `<svg viewBox="0 0 400 300" aria-hidden="true"><rect width="400" height="300" fill="#1a1c45"/>
       ${[100, 74, 48].map((r, i) => `<circle cx="200" cy="150" r="${r}" fill="none" stroke="${['#8ff0ff', '#7c5cff', '#ff5c8a'][i]}" stroke-width="10" opacity="${0.35 + i * 0.25}"/>`).join('')}
       <text x="200" y="164" text-anchor="middle" font-family="Unbounded,sans-serif" font-size="34" font-weight="700" fill="#fff">2×</text></svg>`,

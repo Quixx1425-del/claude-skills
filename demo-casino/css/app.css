@@ -703,6 +703,14 @@ p { margin: 0; }
 .d-marker.lose span { background: #ff6b86; color: #fff; } .d-marker.lose span::after { border-top-color: #ff6b86; }
 .seg button[data-dir][aria-pressed=true] { color: var(--ink); }
 @media (max-width: 700px) { .d-stage { min-height: 300px; gap: 28px; } }
+/* ---------- Limbo ---------- */
+.l-stage { position: relative; flex: 1 1 auto; min-height: clamp(360px, calc(100vh - 300px), 560px); display: grid; place-content: center; gap: 18px; text-align: center;
+  background: radial-gradient(60% 60% at 50% 45%, rgba(124, 92, 255, .2), transparent 70%); }
+.l-big { font: 700 clamp(64px, 11vw, 132px)/1 var(--display); color: #fff; font-variant-numeric: tabular-nums; transition: color .2s, text-shadow .3s; }
+.l-big.win { color: var(--win); text-shadow: 0 0 40px rgba(61, 245, 178, .55); animation: pop .35s var(--ease); }
+.l-big.lose { color: var(--loss); text-shadow: 0 0 40px rgba(255, 107, 134, .4); animation: pop .35s var(--ease); }
+.l-target { justify-self: center; padding: 6px 16px; border-radius: 99px; background: var(--surface-2); border: 1px solid var(--line-2); font-weight: 800; color: var(--ink-2); }
+.l-quick { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }

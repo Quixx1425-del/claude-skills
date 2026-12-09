@@ -6,7 +6,7 @@ import { fmtMult } from '../plinko-engine.js';
 import { GameError } from '../account.js';
 import { h, $, esc, fmtMoney, fmtSigned, fmtNum, fmtTime, fmtDate, initials, parseMoney, toast } from '../ui.js';
 
-const GAME_NAME = { plinko: 'Plinko', mines: 'Mines', freefall: 'Drop the Rich', blackjack: 'Blackjack', crash: 'Crash', wheel: 'Glücksrad', roulette: 'Roulette', dice: 'Dice' };
+const GAME_NAME = { plinko: 'Plinko', mines: 'Mines', freefall: 'Drop the Rich', blackjack: 'Blackjack', crash: 'Crash', wheel: 'Glücksrad', roulette: 'Roulette', dice: 'Dice', limbo: 'Limbo' };
 const QUICK = [100, 1000, 10000, 100000]; // 1 $, 10 $, 100 $, 1.000 $
 
 export function openPlayer(app, name, { onSent } = {}) {

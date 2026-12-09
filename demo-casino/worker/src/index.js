@@ -19,7 +19,7 @@ const COOKIE = 'lum_s';
 const SESSION_DAYS = 30;
 const PBKDF2_ITER = 10000;
 const MAX_BATCH = 10;
-const SETTINGS_KEYS = { sound: 'boolean', reduceMotion: 'boolean', risk: 'string', bet: 'number', mines: 'number', ffAnte: 'boolean', ffTurbo: 'boolean', wheelRisk: 'string', rChip: 'number', diceTarget: 'number', diceOver: 'boolean' };
+const SETTINGS_KEYS = { sound: 'boolean', reduceMotion: 'boolean', risk: 'string', bet: 'number', mines: 'number', ffAnte: 'boolean', ffTurbo: 'boolean', wheelRisk: 'string', rChip: 'number', diceTarget: 'number', diceOver: 'boolean', limboTarget: 'number' };
 
 const enc = new TextEncoder();
 const b64 = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf)));
@@ -546,6 +546,32 @@ async function wheel(env, req, me) {
   return json({ api: true, ok: true, round: r.out, user: publicUser(r.user) });
 }
 
+// ---------------------------------------------------------------- limbo
+// Result drawn like a crash point: P(result ≥ x) = 99 % / x. Win at or above the target.
+async function limbo(env, req, me) {
+  const { bet, target } = await readJson(req);
+  if (!(Number.isInteger(target) && target >= 101 && target <= CRASH_MAX)) return fail(400, 'target', 'Ziel: 1,01× bis 10.000×');
+  if (!Number.isInteger(bet) || bet < MIN_BET) return fail(400, 'min', 'Mindesteinsatz: 0,10 $');
+  if (bet > MAX_BET) return fail(400, 'max', 'Höchsteinsatz: 1.000.000 $');
+  const result = crashPoint(crypto.getRandomValues(new Uint32Array(1))[0] / 4294967296);
+  const m = result >= target ? target : 0, pay = Math.floor((bet * m) / 100);
+  const r = await mutate(env, me.id, (f) => {
+    if (bet > f.balance) return { error: fail(400, 'funds', 'Nicht genug Guthaben für diesen Einsatz.') };
+    f.balance = f.balance - bet + pay;
+    const st = f.stats;
+    st.rounds += 1; st.wagered += bet; st.paid += pay;
+    if (pay > bet) st.wins += 1; else if (pay < bet) st.losses += 1;
+    st.bestWin = Math.max(st.bestWin, pay - bet); st.bestMult = Math.max(st.bestMult, m);
+    const t = Date.now();
+    const round = { id: `l${t.toString(36)}${randomInt(1e9).toString(36)}`, t, g: 'limbo', result, target, bet, m, pay, bal: f.balance };
+    f.history.unshift(round);
+    if (f.history.length > HISTORY_CAP) f.history.length = HISTORY_CAP;
+    return round;
+  });
+  if (r.error) return r.error;
+  return json({ api: true, ok: true, round: r.out, user: publicUser(r.user) });
+}
+
 // ---------------------------------------------------------------- dice
 async function dice(env, req, me) {
   const { bet, target, over } = await readJson(req);
@@ -712,6 +738,7 @@ export default {
       if (route === 'POST /api/wheel') return await wheel(env, req, me);
       if (route === 'POST /api/roulette') return await roulette(env, req, me);
       if (route === 'POST /api/dice') return await dice(env, req, me);
+      if (route === 'POST /api/limbo') return await limbo(env, req, me);
       if (route === 'POST /api/crash/wait') return await crashWait(env, req, me);
       if (route === 'POST /api/crash/cashout') return await crashCashout(env, req, me);
       if (route === 'POST /api/blackjack/action') return await bjAction(env, req, me);
