@@ -25,7 +25,20 @@ const PBKDF2_ITER = 10000;
 const MAX_BATCH = 10;
 // Names nobody may register or rename to (compared in lower case).
 const BLOCKED_NAMES = new Set(['luis']);
-const nameBlocked = (n) => BLOCKED_NAMES.has(String(n).trim().toLowerCase());
+// also catches variants with digits or symbols in between ("Luis_1", "L.u.i.s")
+const nameBlocked = (n) => { const k = String(n).trim().toLowerCase(); return BLOCKED_NAMES.has(k) || BLOCKED_NAMES.has(k.replace(/[^a-zäöüß]/g, '')); };
+// The visitor's IP address as Cloudflare reports it.
+const clientIp = (req) => req.headers.get('cf-connecting-ip') || '';
+async function ipBlocked(env, req) {
+  const ip = clientIp(req);
+  return !!(ip && await env.DB.prepare('SELECT 1 AS x FROM blocked_ips WHERE ip = ?').bind(ip).first());
+}
+const blockedFail = () => fail(403, 'blocked', 'Der Zugang von diesem Anschluss ist gesperrt.');
+// Remembers the IP an account was last used from (written only when it changed).
+async function noteIp(env, req, u) {
+  const ip = clientIp(req);
+  if (ip && u.last_ip !== ip) await env.DB.prepare('UPDATE users SET last_ip = ? WHERE id = ?').bind(ip, u.id).run();
+}
 const SETTINGS_KEYS = { sound: 'boolean', reduceMotion: 'boolean', risk: 'string', bet: 'number', mines: 'number', ffAnte: 'boolean', ffTurbo: 'boolean', wheelRisk: 'string', rChip: 'number', diceTarget: 'number', diceOver: 'boolean', limboTarget: 'number', slotsTurbo: 'boolean', kenoPicks: 'object', chickenDiff: 'string' };
 
 const enc = new TextEncoder();
@@ -132,6 +145,7 @@ async function register(env, req) {
   const n = String(name).trim();
   if (!NAME_RE.test(n)) return fail(400, 'name', 'Spielername: 3–20 Zeichen (Buchstaben, Ziffern, _ . -).');
   if (nameBlocked(n)) return fail(400, 'name', 'Dieser Spielername ist nicht erlaubt.');
+  if (await ipBlocked(env, req)) return blockedFail();
   if (String(pass).length < 6 || String(pass).length > 200) return fail(400, 'pass', 'Das Passwort braucht mindestens 6 Zeichen.');
   const exists = await env.DB.prepare('SELECT id FROM users WHERE name_key = ?').bind(n.toLowerCase()).first();
   if (exists) return fail(409, 'taken', 'Dieser Spielername ist schon vergeben.');
@@ -141,8 +155,8 @@ async function register(env, req) {
   let res;
   try {
     res = await env.DB.prepare(
-      'INSERT INTO users (name, name_key, pass_hash, salt, created, balance, last_bonus, stats, history, settings, ver, sess) VALUES (?,?,?,?,?,?,?,?,?,?,0,1) RETURNING *',
-    ).bind(n, n.toLowerCase(), h.hash, h.salt, now, START_BALANCE, s.lastBonus, JSON.stringify(s.stats), '[]', JSON.stringify(s.settings)).first();
+      'INSERT INTO users (name, name_key, pass_hash, salt, created, balance, last_bonus, stats, history, settings, ver, sess, last_ip) VALUES (?,?,?,?,?,?,?,?,?,?,0,1,?) RETURNING *',
+    ).bind(n, n.toLowerCase(), h.hash, h.salt, now, START_BALANCE, s.lastBonus, JSON.stringify(s.stats), '[]', JSON.stringify(s.settings), clientIp(req) || null).first();
   } catch (e) {
     if (/UNIQUE/i.test(String(e.message))) return fail(409, 'taken', 'Dieser Spielername ist schon vergeben.');
     throw e;
@@ -156,6 +170,8 @@ async function login(env, req) {
   // Hash even when the user doesn't exist, so timing reveals nothing.
   const h = await hashPassword(String(pass), u ? u.salt : 'AAAAAAAAAAAAAAAAAAAAAA==');
   if (!u || !safeEqual(h.hash, u.pass_hash)) return fail(401, 'login', 'Spielername oder Passwort ist falsch.');
+  if (await ipBlocked(env, req)) return blockedFail();
+  await noteIp(env, req, u);
   return json({ api: true, ok: true, user: publicUser(u) }, 200, { 'set-cookie': await sessionCookie(env, req, u) });
 }
 
@@ -895,7 +911,12 @@ export default {
       const me = await sessionUser(env, req);
       // Not being logged in is a normal state for /api/me, not an error.
       if (!me) return fail(route === 'GET /api/me' ? 200 : 401, 'auth', 'Nicht angemeldet');
-      if (route === 'GET /api/me') return json({ api: true, ok: true, user: publicUser(me), inbox: await inbox(env, me) });
+      if (route === 'GET /api/me') {
+        // a blocked connection is logged out on its next page load
+        if (await ipBlocked(env, req)) return json({ api: true, ok: false, code: 'auth', message: 'Der Zugang von diesem Anschluss ist gesperrt.' }, 200, { 'set-cookie': clearCookie });
+        await noteIp(env, req, me);
+        return json({ api: true, ok: true, user: publicUser(me), inbox: await inbox(env, me) });
+      }
       if (route === 'GET /api/player') return await player(env, url, me);
       if (route === 'POST /api/send') return await send(env, req, me);
       if (route === 'GET /api/transfers') return await transfers(env, me);
