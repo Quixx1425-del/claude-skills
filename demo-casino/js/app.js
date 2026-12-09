@@ -17,6 +17,9 @@ import { renderDice } from './views/dice.js';
 import { renderLimbo } from './views/limbo.js';
 import { renderSlots } from './views/slots.js';
 import { renderTower } from './views/tower.js';
+import { renderKeno } from './views/keno.js';
+import { renderHilo } from './views/hilo.js';
+import { renderScratch } from './views/scratch.js';
 import { renderProfile } from './views/profile.js';
 import { renderSettings } from './views/settings.js';
 
@@ -36,6 +39,9 @@ const ROUTES = {
   limbo: { title: 'Limbo', icon: 'limbo', render: renderLimbo, noTab: true },
   slots: { title: 'Spielautomat', icon: 'slots', render: renderSlots, noTab: true },
   tower: { title: 'Tower', icon: 'tower', render: renderTower, noTab: true },
+  keno: { title: 'Keno', icon: 'keno', render: renderKeno, noTab: true },
+  hilo: { title: 'Hi-Lo', icon: 'hilo', render: renderHilo, noTab: true },
+  scratch: { title: 'Rubbellos', icon: 'scratch', render: renderScratch, noTab: true },
   leaderboard: { title: 'Rangliste', icon: 'trophy', render: renderLeaderboard },
   profile: { title: 'Profil', icon: 'profile', render: renderProfile },
   // on phones the settings are reached from the profile page (bottom bar has room for 6)
@@ -197,10 +203,10 @@ function start(state, isNew = false) {
   setSoundEnabled(acc.state.settings.sound);
   document.documentElement.classList.toggle('reduce-motion', !!acc.state.settings.reduceMotion);
   root.innerHTML = '';
-  const nav = Object.entries(ROUTES).map(([id, r]) => `<a href="#${id}" data-route="${id}">${ICON[r.icon]}<span>${r.title}</span>${['plinko', 'mines', 'freefall', 'blackjack', 'crash', 'wheel', 'roulette', 'dice', 'limbo', 'slots', 'tower'].includes(id) ? '<span class="tag">Live</span>' : ''}</a>`);
+  const nav = Object.entries(ROUTES).map(([id, r]) => `<a href="#${id}" data-route="${id}">${ICON[r.icon]}<span>${r.title}</span>${['plinko', 'mines', 'freefall', 'blackjack', 'crash', 'wheel', 'roulette', 'dice', 'limbo', 'slots', 'tower', 'keno', 'hilo', 'scratch'].includes(id) ? '<span class="tag">Live</span>' : ''}</a>`);
   const shell = h(`<div class="shell">
     <aside class="side"><a class="brand" href="#lobby">${ICON.logo}<span><b>Lumora</b><small>DEMO-CASINO</small><small class="by">by Oskar</small></span></a>
-      <nav class="nav" aria-label="Hauptnavigation">${nav.slice(0, 12).join('')}<div class="sep"></div>${nav.slice(12).join('')}</nav>
+      <nav class="nav" aria-label="Hauptnavigation">${nav.slice(0, 15).join('')}<div class="sep"></div>${nav.slice(15).join('')}</nav>
       <div class="side-foot"><strong>Nur Spielgeld</strong>Keine Einzahlungen, keine Auszahlungen, kein echtes Geld.</div></aside>
     <div class="main">
       <header class="top">

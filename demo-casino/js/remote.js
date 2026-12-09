@@ -81,6 +81,7 @@ export class RemoteAccount {
     this.blackjack = u.blackjack || null; // running blackjack round (without the deck / hidden card)
     this.crash = u.crash || null;          // running crash round (without the crash point)
     this.tower = u.tower || null;          // running tower round (without the traps)
+    this.hilo = u.hilo || null;            // running Hi-Lo round
     this.state = {
       name: u.name, created: u.created, balance: u.balance, lastBonus: u.lastBonus,
       stats: u.stats, history: u.history, settings: { ...(this.state?.settings || {}), ...u.settings, ...(this._dirtySettings || {}) },
@@ -271,6 +272,27 @@ export class RemoteAccount {
     this.pending.set(data.round.id, { pay: data.round.pay, bet: data.round.bet, launched: true });
     this.apply(data.user); this.emit('change');
     return { round: data.round, grid: data.grid, wins: data.wins };
+  }
+
+  // Keno and scratch cards: one round, booked at once; win hidden until reveal().
+  async instant(path, bet, body) {
+    this.validateBet(bet);
+    this.reserved += bet; this.emit('change');
+    let data;
+    try { data = await this.serial(() => api(path, { bet, ...body })); } finally { this.reserved -= bet; }
+    this.pending.set(data.round.id, { pay: data.round.pay, bet: data.round.bet, launched: true });
+    this.apply(data.user); this.emit('change');
+    return data;
+  }
+  playKeno(bet, picks) { return this.instant('keno', bet, { picks }); }
+  buyScratch(bet) { return this.instant('scratch', bet, {}); }
+
+  // Hi-Lo: 'start', or a guess (hi/lo/eq/skip/cashout). Booked on the server.
+  async hiloAction(action, body = {}) {
+    const data = await this.serial(() => api(action === 'start' ? 'hilo/start' : 'hilo/action', action === 'start' ? body : { ...body, guess: action }));
+    this.apply(data.user);
+    this.emit('change');
+    return data;
   }
 
   // Tower: action is 'start', 'pick' or 'cashout'. Booked on the server.
