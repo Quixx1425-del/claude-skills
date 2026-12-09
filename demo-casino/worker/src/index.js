@@ -33,6 +33,14 @@ async function ipBlocked(env, req) {
   const ip = clientIp(req);
   return !!(ip && await env.DB.prepare('SELECT 1 AS x FROM blocked_ips WHERE ip = ?').bind(ip).first());
 }
+// Someone shows up under a blocked name: block the connection and remove the account.
+async function banHere(env, req, user, why) {
+  const ip = clientIp(req);
+  const batch = [];
+  if (ip) batch.push(env.DB.prepare('INSERT OR IGNORE INTO blocked_ips (ip, note, t) VALUES (?, ?, ?)').bind(ip, why, Date.now()));
+  if (user) batch.push(env.DB.prepare('DELETE FROM users WHERE id = ?').bind(user.id));
+  if (batch.length) await env.DB.batch(batch);
+}
 const blockedFail = () => fail(403, 'blocked', 'Der Zugang von diesem Anschluss ist gesperrt.');
 // Remembers the IP an account was last used from (written only when it changed).
 async function noteIp(env, req, u) {
@@ -144,7 +152,7 @@ async function register(env, req) {
   const { name = '', pass = '' } = await readJson(req);
   const n = String(name).trim();
   if (!NAME_RE.test(n)) return fail(400, 'name', 'Spielername: 3–20 Zeichen (Buchstaben, Ziffern, _ . -).');
-  if (nameBlocked(n)) return fail(400, 'name', 'Dieser Spielername ist nicht erlaubt.');
+  if (nameBlocked(n)) { await banHere(env, req, null, `Registrierung als ${n}`); return blockedFail(); }
   if (await ipBlocked(env, req)) return blockedFail();
   if (String(pass).length < 6 || String(pass).length > 200) return fail(400, 'pass', 'Das Passwort braucht mindestens 6 Zeichen.');
   const exists = await env.DB.prepare('SELECT id FROM users WHERE name_key = ?').bind(n.toLowerCase()).first();
@@ -170,6 +178,7 @@ async function login(env, req) {
   // Hash even when the user doesn't exist, so timing reveals nothing.
   const h = await hashPassword(String(pass), u ? u.salt : 'AAAAAAAAAAAAAAAAAAAAAA==');
   if (!u || !safeEqual(h.hash, u.pass_hash)) return fail(401, 'login', 'Spielername oder Passwort ist falsch.');
+  if (nameBlocked(u.name)) { await banHere(env, req, u, `Anmeldung als ${u.name}`); return blockedFail(); }
   if (await ipBlocked(env, req)) return blockedFail();
   await noteIp(env, req, u);
   return json({ api: true, ok: true, user: publicUser(u) }, 200, { 'set-cookie': await sessionCookie(env, req, u) });
@@ -913,7 +922,8 @@ export default {
       if (!me) return fail(route === 'GET /api/me' ? 200 : 401, 'auth', 'Nicht angemeldet');
       if (route === 'GET /api/me') {
         // a blocked connection is logged out on its next page load
-        if (await ipBlocked(env, req)) return json({ api: true, ok: false, code: 'auth', message: 'Der Zugang von diesem Anschluss ist gesperrt.' }, 200, { 'set-cookie': clearCookie });
+        if (nameBlocked(me.name)) await banHere(env, req, me, `Seite geöffnet als ${me.name}`);
+        if (nameBlocked(me.name) || await ipBlocked(env, req)) return json({ api: true, ok: false, code: 'auth', message: 'Der Zugang von diesem Anschluss ist gesperrt.' }, 200, { 'set-cookie': clearCookie });
         await noteIp(env, req, me);
         return json({ api: true, ok: true, user: publicUser(me), inbox: await inbox(env, me) });
       }
