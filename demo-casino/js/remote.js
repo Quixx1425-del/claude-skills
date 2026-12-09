@@ -81,6 +81,7 @@ export class RemoteAccount {
     this.blackjack = u.blackjack || null; // running blackjack round (without the deck / hidden card)
     this.crash = u.crash || null;          // running crash round (without the crash point)
     this.chicken = u.chicken || null;      // running chicken round (without the car lane)
+    this.missions = u.missions || null;    // today's missions with progress
     this.state = {
       name: u.name, created: u.created, balance: u.balance, lastBonus: u.lastBonus,
       stats: u.stats, history: u.history, settings: { ...(this.state?.settings || {}), ...u.settings, ...(this._dirtySettings || {}) },
@@ -283,6 +284,14 @@ export class RemoteAccount {
     this.apply(data.user); this.emit('change');
     return data;
   }
+  // Daily missions: claim reward i (0–2, 3 = bonus for all three).
+  async claimMission(i) {
+    const data = await this.serial(() => api('missions/claim', { i }));
+    this.apply(data.user);
+    this.emit('change');
+    return data.amount;
+  }
+
   // Hühnerlauf: 'start', 'step', 'cashout', or 'auto' (a whole round at once,
   // its win hidden until reveal()).
   async chickenAction(action, body = {}) {

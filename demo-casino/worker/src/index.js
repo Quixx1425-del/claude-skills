@@ -12,6 +12,7 @@ import { SLOT_REELS, SLOT_ROWS, pickSymbol, reelTotal, evaluate as slotEval, slo
 import { KENO_N, KENO_DRAW, KENO_PAY, validPicks, kenoHits } from '../../js/keno-engine.js';
 import { SCRATCH_PRIZES, SCRATCH_WEIGHT_TOTAL, scratchPrize, scratchCard } from '../../js/scratch-engine.js';
 import { CHICKEN_DIFFS, chickenM100, carLane, validChickenDiff } from '../../js/chicken-engine.js';
+import { dayKey, dailyState, countRounds, missionList, MISSION_REWARDS } from '../../js/missions.js';
 import { DICE_N, diceWins, diceM100, validTarget as diceValid } from '../../js/dice-engine.js';
 import { validBet as rValid, betPay as rPay, betKey as rKey, MAX_BETS as R_MAX_BETS, colorOf as rColor } from '../../js/roulette-engine.js';
 import { newShoe, startRound, act as bjAct, extraCost, totalBet, totalPay, publicState as publicBJ, handTotal } from '../../js/blackjack-engine.js';
@@ -107,6 +108,7 @@ function publicUser(u) {
     blackjack: publicBJ(u.bj ? JSON.parse(u.bj) : null),
     crash: publicCrash(u.crash ? JSON.parse(u.crash) : null),
     chicken: publicChicken(u.chicken ? JSON.parse(u.chicken) : null),
+    missions: missionList(dailyState(JSON.parse(u.stats), dayKey(Date.now()))),
   };
 }
 // What the player may see of a running Mines round: never the mine positions.
@@ -133,8 +135,16 @@ async function mutate(env, id, fn) {
     const u = await env.DB.prepare('SELECT * FROM users WHERE id = ?').bind(id).first();
     if (!u) return { error: fail(401, 'auth', 'Bitte melde dich erneut an.') };
     const f = fieldsOf(u);
+    const top = f.history.length ? f.history[0].id : null;
     const out = fn(f, u);
     if (out && out.error) return out;
+    // rounds finished in this request count towards the daily missions
+    const fresh = [];
+    for (const r of f.history) { if (r.id === top) break; fresh.push(r); }
+    if (fresh.length) {
+      const st = dailyState(f.stats, dayKey(Date.now()));
+      if (countRounds(st, fresh.reverse()) || !f.stats.daily || f.stats.daily.day !== st.day) f.stats.daily = st;
+    }
     if (await save(env, u, f)) {
       const fresh = { ...u, balance: f.balance, last_bonus: f.lastBonus, stats: JSON.stringify(f.stats), history: JSON.stringify(f.history), settings: JSON.stringify(f.settings), name: f.name, game: f.game ? JSON.stringify(f.game) : null, bj: f.bj ? JSON.stringify(f.bj) : null, crash: f.crash ? JSON.stringify(f.crash) : null, tower: f.tower ? JSON.stringify(f.tower) : null, hilo: f.hilo ? JSON.stringify(f.hilo) : null, chicken: f.chicken ? JSON.stringify(f.chicken) : null, ver: u.ver + 1 };
       return { user: fresh, out };
@@ -337,7 +347,7 @@ async function freefall(env, req, me) {
     st.bestWin = Math.max(st.bestWin, pay - cost);
     st.bestMult = Math.max(st.bestMult, m);
     const t = Date.now();
-    const round = { id: `f${t.toString(36)}${seed.toString(36)}`, t, g: 'freefall', mode, base: bet, bet: cost, m, pay, bal: f.balance, end: fall.end.type, zone: fall.end.zone || fall.accident };
+    const round = { id: `f${t.toString(36)}${seed.toString(36)}`, t, g: 'freefall', mode, base: bet, bet: cost, m, pay, bal: f.balance, end: fall.end.type, zone: fall.end.zone || fall.accident, hole: fall.events.some((e) => e.type === 'hole') || undefined };
     f.history.unshift(round);
     if (f.history.length > HISTORY_CAP) f.history.length = HISTORY_CAP;
     return round;
@@ -657,6 +667,25 @@ function bookInstant(f, bet, pay, m, round) {
 }
 const betProblem = (bet) => (!Number.isInteger(bet) || bet < MIN_BET ? fail(400, 'min', 'Mindesteinsatz: 0,10 $') : bet > MAX_BET ? fail(400, 'max', 'Höchsteinsatz: 1.000.000 $') : null);
 
+// ---------------------------------------------------------------- daily missions
+async function missionClaim(env, req, me) {
+  const { i } = await readJson(req);
+  if (![0, 1, 2, 3].includes(i)) return fail(400, 'mission', 'Unbekannte Aufgabe');
+  const r = await mutate(env, me.id, (f) => {
+    const st = dailyState(f.stats, dayKey(Date.now()));
+    const view = missionList(st);
+    if (st.c[i]) return { error: fail(409, 'claimed', 'Schon abgeholt.') };
+    if (i < 3 && !view.list[i].done) return { error: fail(400, 'open', 'Diese Aufgabe ist noch nicht geschafft.') };
+    if (i === 3 && !view.bonus.ready) return { error: fail(400, 'open', 'Hol zuerst alle drei Aufgaben ab.') };
+    st.c[i] = true;
+    f.stats.daily = st;
+    f.balance += MISSION_REWARDS[i];
+    return { amount: MISSION_REWARDS[i] };
+  });
+  if (r.error) return r.error;
+  return json({ api: true, ok: true, amount: r.out.amount, user: publicUser(r.user) });
+}
+
 // ---------------------------------------------------------------- chicken
 // The car lane is drawn at the start and kept secret; the page only learns it
 // when the chicken gets there (or when the round ends).
@@ -943,6 +972,7 @@ export default {
       if (route === 'POST /api/dice') return await dice(env, req, me);
       if (route === 'POST /api/slots') return await slots(env, req, me);
       if (route === 'POST /api/keno') return await keno(env, req, me);
+      if (route === 'POST /api/missions/claim') return await missionClaim(env, req, me);
       if (route === 'POST /api/chicken/start') return await chickenStart(env, req, me);
       if (route === 'POST /api/chicken/step') return await chickenStep(env, req, me);
       if (route === 'POST /api/chicken/cashout') return await chickenCashout(env, req, me);

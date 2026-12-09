@@ -14,7 +14,7 @@ export function renderProfile(app) {
       <div class="avatar lg" data-av></div>
       <div><h1 data-name></h1><p class="muted" data-since></p></div>
       <div class="bal"><div class="muted">Virtueller Kontostand</div><div class="v money" data-bal></div>
-        <div class="profile-links"><a class="btn" href="#leaderboard">Rangliste</a><a class="btn" href="#send">Geld schicken</a><a class="btn" href="#settings">Einstellungen</a></div></div>
+        <div class="profile-links"><a class="btn" href="#missions">Aufgaben</a><a class="btn" href="#leaderboard">Rangliste</a><a class="btn" href="#send">Geld schicken</a><a class="btn" href="#settings">Einstellungen</a></div></div>
     </section>
     <div class="stats" data-stats></div>
     <section class="card pad">

@@ -35,6 +35,8 @@ export function renderLobby(app) {
       <div class="stat"><div class="k">Netto-Ergebnis</div><div class="v money ${net > 0 ? 'pos' : net < 0 ? 'neg' : ''}">${fmtSigned(net)}</div></div>
       <div class="stat"><div class="k">Höchster Multiplikator</div><div class="v">${s.bestMult ? esc(fmtMult(s.bestMult)) : '—'}</div></div>
     </div>
+    ${acc.missions ? (() => { const M = acc.missions, done = M.list.filter((m) => m.done).length, ready = M.list.filter((m) => m.done && !m.claimed).length + (M.bonus.ready && !M.bonus.claimed ? 1 : 0);
+      return `<a class="card ms-lobby" href="#missions"><span class="ms-lobby-ico">🎯</span><span><b>Tägliche Aufgaben</b><small>${done} von 3 geschafft${ready ? ` · ${ready} Belohnung${ready > 1 ? 'en' : ''} bereit!` : ''}</small></span><span class="ms-lobby-dots">${M.list.map((m) => `<i class="${m.claimed ? 'c' : m.done ? 'd' : ''}"></i>`).join('')}</span><span class="btn ${ready ? 'primary' : ''}">${ready ? 'Abholen' : 'Ansehen'}</span></a>`; })() : ''}
     <div class="section-head"><h2>Spiele</h2><span class="muted">${GAMES.filter((g) => g.live && (!g.serverOnly || app.store.mode === 'server')).length} live · ${GAMES.filter((g) => !(g.live && (!g.serverOnly || app.store.mode === 'server'))).length} in Vorbereitung</span></div>
     <div class="games">${GAMES.map((g0) => ({ ...g0, live: g0.live && (!g0.serverOnly || app.store.mode === 'server') })).sort((a, b) => Number(!!b.live) - Number(!!a.live)).map((g) => `
       <${g.live ? `a href="#${g.id}"` : 'button type="button" data-soon="' + g.id + '"'} class="game ${g.live ? '' : 'soon'}" style="--art:${g.bg};--glow:${g.glow}" aria-label="${esc(g.name)}${g.live ? '' : ' – bald verfügbar'}">

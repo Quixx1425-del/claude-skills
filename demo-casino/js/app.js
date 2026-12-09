@@ -18,6 +18,7 @@ import { renderLimbo } from './views/limbo.js';
 import { renderSlots } from './views/slots.js';
 import { renderKeno } from './views/keno.js';
 import { renderChicken } from './views/chicken.js';
+import { renderMissions } from './views/missions.js';
 import { renderScratch } from './views/scratch.js';
 import { renderProfile } from './views/profile.js';
 import { renderSettings } from './views/settings.js';
@@ -40,6 +41,7 @@ const ROUTES = {
   chicken: { title: 'Hühnerlauf', icon: 'chicken', render: renderChicken, noTab: true },
   keno: { title: 'Keno', icon: 'keno', render: renderKeno, noTab: true },
   scratch: { title: 'Rubbellos', icon: 'scratch', render: renderScratch, noTab: true },
+  missions: { title: 'Aufgaben', icon: 'missions', render: renderMissions, noTab: true },
   leaderboard: { title: 'Rangliste', icon: 'trophy', render: renderLeaderboard },
   profile: { title: 'Profil', icon: 'profile', render: renderProfile },
   // on phones the settings are reached from the profile page (bottom bar has room for 6)
@@ -201,7 +203,7 @@ function start(state, isNew = false) {
   setSoundEnabled(acc.state.settings.sound);
   document.documentElement.classList.toggle('reduce-motion', !!acc.state.settings.reduceMotion);
   root.innerHTML = '';
-  const nav = Object.entries(ROUTES).map(([id, r]) => `<a href="#${id}" data-route="${id}">${ICON[r.icon]}<span>${r.title}</span>${['plinko', 'mines', 'freefall', 'blackjack', 'crash', 'wheel', 'roulette', 'dice', 'limbo', 'slots', 'keno', 'scratch', 'chicken'].includes(id) ? '<span class="tag">Live</span>' : ''}</a>`);
+  const nav = Object.entries(ROUTES).map(([id, r]) => `<a href="#${id}" data-route="${id}">${ICON[r.icon]}<span>${r.title}</span>${id === 'missions' ? '<span class="tag ms-badge" data-msbadge hidden></span>' : ''}${['plinko', 'mines', 'freefall', 'blackjack', 'crash', 'wheel', 'roulette', 'dice', 'limbo', 'slots', 'keno', 'scratch', 'chicken'].includes(id) ? '<span class="tag">Live</span>' : ''}</a>`);
   const shell = h(`<div class="shell">
     <aside class="side"><a class="brand" href="#lobby">${ICON.logo}<span><b>Lumora</b><small>DEMO-CASINO</small><small class="by">by Oskar</small></span></a>
       <nav class="nav" aria-label="Hauptnavigation">${nav.slice(0, 14).join('')}<div class="sep"></div>${nav.slice(14).join('')}</nav>
@@ -264,12 +266,29 @@ function start(state, isNew = false) {
   const bonusIv = setInterval(bonusTick, 1000);
   bonusBtn.addEventListener('click', () => app.claimBonus());
 
+  // daily missions: badge with rewards ready to claim, a toast when one is done
+  const seenDone = new Set((acc.missions ? acc.missions.list : []).filter((m) => m.done).map((m) => acc.missions.day + m.id));
+  const syncMissions = () => {
+    const M = acc.missions;
+    if (!M) return;
+    const ready = M.list.filter((m) => m.done && !m.claimed).length + (M.bonus.ready && !M.bonus.claimed ? 1 : 0);
+    $$('[data-msbadge]').forEach((b) => { b.hidden = !ready; b.textContent = String(ready); });
+    // wait until every result on screen is shown, so the toast spoils nothing
+    if (acc.pending && acc.pending.size) return;
+    for (const m of M.list) {
+      const key = M.day + m.id;
+      if (m.done && !seenDone.has(key)) { seenDone.add(key); toast(`Aufgabe geschafft: ${m.text}. Hol dir ${fmtMoney(m.reward)} unter „Aufgaben“ ab!`, 'gold', 6000); sfx.bonus(); }
+    }
+  };
   acc.on((type, data) => {
+    if (type === 'change' || type === 'reveal') syncMissions();
     if (type === 'change') { syncWallet(); syncName(); bonusTick(); }
     if (type === 'gift') { toast(`${data.from} hat dir ${fmtMoney(data.amount)} geschickt!`, 'gold', 6000); sfx.bonus(); }
     if (type === 'saveerror') toast('Speichern fehlgeschlagen – wird erneut versucht.', 'bad', 4500);
     if (type === 'saved') toast('Gespeichert.', 'good', 1800);
   });
+
+  syncMissions();
 
   // single active window
   app.store.claimSession(TAB).catch(() => {});
