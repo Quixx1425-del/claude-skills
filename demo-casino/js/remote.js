@@ -79,6 +79,7 @@ export class RemoteAccount {
     this.ver = u.ver;
     this.mines = u.mines || null; // running Mines round (without mine positions)
     this.blackjack = u.blackjack || null; // running blackjack round (without the deck / hidden card)
+    this.crash = u.crash || null;          // running crash round (without the crash point)
     this.state = {
       name: u.name, created: u.created, balance: u.balance, lastBonus: u.lastBonus,
       stats: u.stats, history: u.history, settings: { ...(this.state?.settings || {}), ...u.settings, ...(this._dirtySettings || {}) },
@@ -213,6 +214,16 @@ export class RemoteAccount {
     if (data.round) this.pending.set(data.round.id, { pay: data.round.pay, bet: data.round.bet, launched: true });
     this.apply(data.user);
     this.emit('change');
+    return data;
+  }
+
+  // Crash: 'start' and 'cashout' are queued like other bookings; 'wait' is a
+  // long request that must not block the queue (a cash-out has to get through).
+  async crashAction(action, body = {}) {
+    const call = () => api('crash/' + action, body);
+    const data = action === 'wait' ? await call() : await this.serial(call);
+    if (data.now) this.offset = data.now - Date.now();
+    if (data.user) { this.apply(data.user); this.emit('change'); }
     return data;
   }
 

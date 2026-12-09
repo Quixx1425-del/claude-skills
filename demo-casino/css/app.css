@@ -627,6 +627,15 @@ p { margin: 0; }
   .bj-felt-text small { display: none; }
   .controls .bj-acts { order: -1; }
 }
+/* ---------- Crash ---------- */
+.c-stage { background: #0a0918; }
+.c-hist { display: flex; gap: 6px; overflow: hidden; justify-content: flex-end; min-width: 0; }
+.c-chip { flex: none; padding: 4px 9px; border-radius: 99px; font-size: 12px; font-weight: 800; background: var(--surface-3); }
+.c-chip.bad { color: #ff8aa0; } .c-chip.good { color: var(--mint); } .c-chip.gold { color: var(--gold); background: rgba(255, 200, 87, .12); }
+.c-auto-row { grid-template-columns: minmax(0, 1fr) auto; }
+.c-auto-row .wrap .input { padding-left: 14px; padding-right: 30px; }
+.c-auto-row .wrap .x { left: auto; right: 14px; }
+.quick button[aria-pressed=true] { color: var(--ink); background: var(--surface-3); border-color: var(--line-2); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }

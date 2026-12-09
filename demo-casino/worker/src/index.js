@@ -6,6 +6,7 @@ import { STATIC } from './static.gen.js';
 import { RISKS, buildBoard, simulateDrop, payoutFor } from '../../js/plinko-engine.js';
 import { MINES_TILES, MINES_MIN, MINES_MAX, minesM100, safeTiles } from '../../js/mines-engine.js';
 import { FF_MODES, generateFall, ffPay, ffCost } from '../../js/freefall-engine.js';
+import { multAt, timeFor, crashPoint, CRASH_MAX } from '../../js/crash-engine.js';
 import { newShoe, startRound, act as bjAct, extraCost, totalBet, totalPay, publicState as publicBJ, handTotal } from '../../js/blackjack-engine.js';
 import {
   START_BALANCE, BONUS_AMOUNT, BONUS_INTERVAL, HISTORY_CAP, MIN_BET, MAX_BET, NAME_RE, newAccountState,
@@ -73,6 +74,7 @@ function publicUser(u) {
     stats: JSON.parse(u.stats), history: JSON.parse(u.history), settings: JSON.parse(u.settings), now: Date.now(),
     mines: publicMines(u.game ? JSON.parse(u.game) : null),
     blackjack: publicBJ(u.bj ? JSON.parse(u.bj) : null),
+    crash: publicCrash(u.crash ? JSON.parse(u.crash) : null),
   };
 }
 // What the player may see of a running Mines round: never the mine positions.
@@ -84,13 +86,13 @@ function publicMines(g) {
 async function save(env, u, fields) {
   // Optimistic concurrency: only writes if nobody changed the row since we read it.
   const r = await env.DB.prepare(
-    'UPDATE users SET balance = ?, last_bonus = ?, stats = ?, history = ?, settings = ?, name = ?, name_key = ?, game = ?, bj = ?, ver = ver + 1 WHERE id = ? AND ver = ?',
+    'UPDATE users SET balance = ?, last_bonus = ?, stats = ?, history = ?, settings = ?, name = ?, name_key = ?, game = ?, bj = ?, crash = ?, ver = ver + 1 WHERE id = ? AND ver = ?',
   ).bind(fields.balance, fields.lastBonus, JSON.stringify(fields.stats), JSON.stringify(fields.history), JSON.stringify(fields.settings),
-    fields.name, fields.name.toLowerCase(), fields.game ? JSON.stringify(fields.game) : null, fields.bj ? JSON.stringify(fields.bj) : null, u.id, u.ver).run();
+    fields.name, fields.name.toLowerCase(), fields.game ? JSON.stringify(fields.game) : null, fields.bj ? JSON.stringify(fields.bj) : null, fields.crash ? JSON.stringify(fields.crash) : null, u.id, u.ver).run();
   return r.meta.changes === 1;
 }
 function fieldsOf(u) {
-  return { balance: u.balance, lastBonus: u.last_bonus, stats: JSON.parse(u.stats), history: JSON.parse(u.history), settings: JSON.parse(u.settings), name: u.name, game: u.game ? JSON.parse(u.game) : null, bj: u.bj ? JSON.parse(u.bj) : null };
+  return { balance: u.balance, lastBonus: u.last_bonus, stats: JSON.parse(u.stats), history: JSON.parse(u.history), settings: JSON.parse(u.settings), name: u.name, game: u.game ? JSON.parse(u.game) : null, bj: u.bj ? JSON.parse(u.bj) : null, crash: u.crash ? JSON.parse(u.crash) : null };
 }
 // Read-modify-write with retries when another request won the race.
 async function mutate(env, id, fn) {
@@ -102,7 +104,7 @@ async function mutate(env, id, fn) {
     const out = fn(f, u);
     if (out && out.error) return out;
     if (await save(env, u, f)) {
-      const fresh = { ...u, balance: f.balance, last_bonus: f.lastBonus, stats: JSON.stringify(f.stats), history: JSON.stringify(f.history), settings: JSON.stringify(f.settings), name: f.name, game: f.game ? JSON.stringify(f.game) : null, bj: f.bj ? JSON.stringify(f.bj) : null, ver: u.ver + 1 };
+      const fresh = { ...u, balance: f.balance, last_bonus: f.lastBonus, stats: JSON.stringify(f.stats), history: JSON.stringify(f.history), settings: JSON.stringify(f.settings), name: f.name, game: f.game ? JSON.stringify(f.game) : null, bj: f.bj ? JSON.stringify(f.bj) : null, crash: f.crash ? JSON.stringify(f.crash) : null, ver: u.ver + 1 };
       return { user: fresh, out };
     }
   }
@@ -436,6 +438,85 @@ async function bjAction(env, req, me) {
   return json({ api: true, ok: true, state: r.out.state, round: r.out.round || null, user: publicUser(r.user) });
 }
 
+// ---------------------------------------------------------------- crash
+// The crash point is drawn at the start and stays on the server; the server's
+// clock decides whether a cash-out came in time. The page waits for the crash
+// with one long request (/api/crash/wait), so a round needs only a few requests.
+const publicCrash = (g) => (g ? { id: g.id, t0: g.t0, bet: g.bet, auto: g.auto } : null);
+// Ends the round if it is over at `now` (or the player cashes out). Returns null while it runs.
+function crashSettle(f, now, cashout) {
+  const g = f.crash;
+  const crashAt = g.t0 + timeFor(g.c100);
+  const autoAt = g.auto && g.auto < g.c100 ? g.t0 + timeFor(g.auto) : Infinity;
+  let m = 0;
+  if (autoAt <= now) m = g.auto;                         // auto cash-out came first
+  else if (now >= crashAt) m = 0;                         // crashed
+  else if (cashout) m = multAt(now - g.t0);               // cashed out in time
+  else return null;
+  const pay = m ? Math.floor((g.bet * m) / 100) : 0;
+  f.balance += pay;
+  const st = f.stats;
+  st.rounds += 1; st.paid += pay;
+  if (pay > g.bet) st.wins += 1; else if (pay < g.bet) st.losses += 1;
+  st.bestWin = Math.max(st.bestWin, pay - g.bet);
+  st.bestMult = Math.max(st.bestMult, m);
+  const round = { id: g.id, t: now, g: 'crash', bet: g.bet, pay, m, crash: g.c100, auto: g.auto || null, bal: f.balance };
+  f.history.unshift(round);
+  if (f.history.length > HISTORY_CAP) f.history.length = HISTORY_CAP;
+  f.crash = null;
+  return { round };
+}
+async function crashStart(env, req, me) {
+  const { bet, auto } = await readJson(req);
+  if (!Number.isInteger(bet) || bet < MIN_BET) return fail(400, 'min', 'Mindesteinsatz: 0,10 $');
+  if (bet > MAX_BET) return fail(400, 'max', 'Höchsteinsatz: 1.000.000 $');
+  if (auto != null && !(Number.isInteger(auto) && auto >= 101 && auto <= CRASH_MAX)) return fail(400, 'auto', 'Auto-Auszahlung: 1,01× bis 10.000×');
+  const c100 = crashPoint(crypto.getRandomValues(new Uint32Array(1))[0] / 4294967296);
+  const r = await mutate(env, me.id, (f) => {
+    if (f.crash) return { error: fail(409, 'active', 'Es läuft bereits eine Runde.') };
+    if (bet > f.balance) return { error: fail(400, 'funds', 'Nicht genug Guthaben für diesen Einsatz.') };
+    f.balance -= bet;
+    f.stats.wagered += bet;
+    const t0 = Date.now() + 600;   // a short countdown before the rocket starts
+    f.crash = { id: `c${t0.toString(36)}${randomInt(1e9).toString(36)}`, t0, bet, auto: auto || null, c100 };
+    return true;
+  });
+  if (r.error) return r.error;
+  return json({ api: true, ok: true, now: Date.now(), user: publicUser(r.user) });
+}
+async function crashEnd(env, me, id, cashout) {
+  const r = await mutate(env, me.id, (f) => {
+    if (!f.crash || f.crash.id !== id) return { gone: true };
+    return crashSettle(f, Date.now(), cashout) || { running: true };
+  });
+  if (r.error) return r.error;
+  if (r.out.gone) {
+    // already over (e.g. cashed out in another request): send how it ended
+    const u = await env.DB.prepare('SELECT * FROM users WHERE id = ?').bind(me.id).first();
+    const round = JSON.parse(u.history).find((x) => x.id === id) || null;
+    return json({ api: true, ok: true, over: true, round, now: Date.now(), user: publicUser(u) });
+  }
+  if (r.out.running) return json({ api: true, ok: true, over: false, now: Date.now() });
+  return json({ api: true, ok: true, over: true, round: r.out.round, now: Date.now(), user: publicUser(r.user) });
+}
+async function crashCashout(env, req, me) {
+  const { id } = await readJson(req);
+  return crashEnd(env, me, String(id || ''), true);
+}
+// Long request: answers when the round ends (crash or auto cash-out), at the latest after 20 s.
+async function crashWait(env, req, me) {
+  const { id } = await readJson(req);
+  const u = await env.DB.prepare('SELECT crash FROM users WHERE id = ?').bind(me.id).first();
+  const g = u && u.crash ? JSON.parse(u.crash) : null;
+  if (g && g.id === id) {
+    const crashAt = g.t0 + timeFor(g.c100);
+    const autoAt = g.auto && g.auto < g.c100 ? g.t0 + timeFor(g.auto) : Infinity;
+    const wait = Math.min(Math.min(crashAt, autoAt) - Date.now(), 20000);
+    if (wait > 0) await new Promise((res) => setTimeout(res, wait + 20));
+  }
+  return crashEnd(env, me, String(id || ''), false);
+}
+
 // ---------------------------------------------------------------- players & transfers
 // Public profile of a player (stats and the last rounds), opened from the ranking.
 async function player(env, url, me) {
@@ -540,6 +621,9 @@ export default {
       if (route === 'POST /api/mines/cashout') return await minesCashout(env, req, me);
       if (route === 'POST /api/freefall') return await freefall(env, req, me);
       if (route === 'POST /api/blackjack/start') return await bjStart(env, req, me);
+      if (route === 'POST /api/crash/start') return await crashStart(env, req, me);
+      if (route === 'POST /api/crash/wait') return await crashWait(env, req, me);
+      if (route === 'POST /api/crash/cashout') return await crashCashout(env, req, me);
       if (route === 'POST /api/blackjack/action') return await bjAction(env, req, me);
       if (route === 'POST /api/settings') return await settings(env, req, me);
       if (route === 'POST /api/rename') return await rename(env, req, me);
