@@ -79,10 +79,10 @@ export function renderFreefall(app) {
       <h3>Landung</h3>
       <div class="ptable"><table>
         <tr><th>Wiese</th><td>Zähler × 1</td></tr>
-        <tr><th>Lieferwagen (Scheibe kaputt)</th><td>Zähler × 5</td></tr>
-        <tr><th>Hochhaus</th><td>Zähler × 50</td></tr>
+        <tr><th>Pickup (Scheibe kaputt)</th><td>Zähler × 5</td></tr>
+        <tr><th>Billionaire Tower</th><td>Zähler × 50</td></tr>
         <tr><th>Goldenes Trampolin</th><td>Zähler × 100</td></tr>
-        <tr><th>Goldene Kuppel</th><td>5.000× Einsatz (Jackpot)</td></tr>
+        <tr><th>Luxus-Villa</th><td>5.000× Einsatz (Jackpot)</td></tr>
       </table></div>
       <h3>Bonus-Optionen</h3>
       <p><b>Ante-Wette:</b> Jeder Sprung kostet 1,5× Einsatz, dafür gibt es keinen Unfall mehr. <b>Chaos-Modus:</b> Ein Sprung für 100× Einsatz. Statt Wolken gibt es Satelliten, er landet also immer, und Schwarze Löcher, Bitcoins und die großen Landezonen kommen viel öfter vor. Der Zähler rechnet immer mit deinem Grundeinsatz.</p>

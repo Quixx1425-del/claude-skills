@@ -35,10 +35,10 @@ export const FF_EFFECT = {
 // Landing zones: payout = counter × mult, except the golden dome which pays a flat 5.000×.
 export const FF_ZONES = {
   grass: { id: 'grass', label: 'Wiese', mult: 1 },
-  truck: { id: 'truck', label: 'Lieferwagen', mult: 5 },
-  tower: { id: 'tower', label: 'Wolkenkratzer', mult: 50 },
+  truck: { id: 'truck', label: 'Pickup', mult: 5 },
+  tower: { id: 'tower', label: 'Billionaire Tower', mult: 50 },
   tramp: { id: 'tramp', label: 'Goldenes Trampolin', mult: 100 },
-  dome: { id: 'dome', label: 'Goldene Kuppel', flat: FF.CAP },
+  dome: { id: 'dome', label: 'Luxus-Villa', flat: FF.CAP },
 };
 
 // Probability of each encounter per slot.
@@ -161,6 +161,6 @@ export const ffPay = (bet, mb) => Math.floor((bet * mb) / 10000);
 // How a finished jump ended, for result bars and history lists.
 export const FF_END_LABEL = {
   engine: 'Unfall: Triebwerk', bird: 'Unfall: Vogel', cloud: 'Auf Wolke gelandet',
-  grass: 'Wiese', truck: 'Lieferwagen ×5', tower: 'Hochhaus ×50', tramp: 'Trampolin ×100', dome: 'Goldene Kuppel 5.000×',
+  grass: 'Wiese', truck: 'Pickup ×5', tower: 'Billionaire Tower ×50', tramp: 'Trampolin ×100', dome: 'Luxus-Villa 5.000×',
 };
 export const ffEndLabel = (r) => FF_END_LABEL[r.end === 'cloud' ? 'cloud' : r.zone] || '';

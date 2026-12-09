@@ -8,7 +8,7 @@ import { FF, FF_ZONES, FF_EFFECT, rng, counterAt, ffPay } from './freefall-engin
 import { fmtMoney } from './ui.js';
 import { sfx } from './sound.js';
 
-const W_WORLD = 800;
+const W_WORLD = 1720;
 const DOOR_X = 250;
 const FEET = 30;          // body centre to soles
 const VIEW = 440;         // world px that should fit both ways
@@ -30,8 +30,11 @@ function gauss() { let u = 0, v = 0; while (!u) u = Math.random(); while (!v) v 
 const DEPTH_K = 2.4;      // the fall is drawn 2.4× longer than the server's depth scale, so rounds last as long as in the reference
 const CAM_Y = 0.55;
 const SKY_PAD = 450;      // the sky reaches this far beyond the ground scene on both sides       // he stays at 50 % width, 55 % height of the screen
-const ZONE_X = { tramp: 72, truck: 205, tower: 420, dome: 640 };
-const GRASS_X = [318, 528, 745];
+// Ground layout: an empty meadow on both sides (where a jump without a bonus
+// lands, well away from everything), the bonus spots in between.
+const ZONE_X = { tramp: 420, truck: 600, tower: 880, dome: 1242 };   // centre of each picture
+const LAND_X = { tramp: 420, truck: 600 - 57, tower: 880, dome: 1242 - 68 }; // where he touches down
+const GRASS_X = [60, 135, 1595, 1650];
 const OUT = '#1f1d26';
 const toV = (y) => FF.PLANE_Y + (y - FF.PLANE_Y) * DEPTH_K;   // server depth -> drawn depth
 const toE = (y) => FF.PLANE_Y + (y - FF.PLANE_Y) / DEPTH_K;   // drawn depth -> server depth
@@ -538,6 +541,9 @@ function sign(c, x, y, txt, col) {
 // Ground picture made by the player (img/ground.webp): hills and a meadow,
 // 1100 px wide, the grass starts 123 px below its top edge.
 const GROUND_IMG = loadImg('/img/ground.webp');
+const CAR_IMG = loadImg('/img/zone_car.webp');
+const TOWER_IMG = loadImg('/img/zone_tower.webp');
+const VILLA_IMG = loadImg('/img/zone_villa.webp');
 const GROUND_LINE = 123, GROUND_X = -150;
 function drawGround(c, t, S) {
   if (ready(GROUND_IMG)) {
@@ -588,71 +594,36 @@ function drawZones(c, t, S) {
     rr(c, x - 48, y - 6, 96, 10, 5); ink(c, '#f2c23a', 2.6);
     sign(c, x, G - 72, '×100', '#ffd23f');
   }
-  // delivery truck
+  // pickup (the player's picture): he lands on the bonnet, the windscreen cracks
   {
-    const x = ZONE_X.truck, by = G - (S.truckBounce || 0);
-    c.save(); c.translate(x, by);
-    const box = () => rr(c, -76, -94, 104, 78, 7);
-    box(); ink(c, '#f6f7f9', 3);
-    cel(c, box, () => c.rect(-80, -40, 120, 30), '#dadee6');
-    c.fillStyle = '#2ed39e'; c.fillRect(-73, -50, 98, 9);
-    c.font = '900 14px Manrope, Arial, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = '#3f55c9'; c.fillText('LUMORA', -24, -70);
-    const cab = () => rr(c, 26, -64, 52, 48, 9);
-    cab(); ink(c, '#6c4fd8', 3);
-    cel(c, cab, () => c.rect(20, -32, 64, 20), '#5a3fc0');
-    c.beginPath(); c.moveTo(32, -60); c.lineTo(58, -60); c.lineTo(73, -38); c.lineTo(32, -38); c.closePath();
-    ink(c, S.truckBroken ? '#d9eef8' : '#9fd8f0', 2);
-    if (!S.truckBroken) { c.fillStyle = '#ffffff'; c.beginPath(); c.moveTo(38, -58); c.lineTo(44, -58); c.lineTo(38, -42); c.lineTo(34, -42); c.fill(); }
-    else {
-      c.strokeStyle = OUT; c.lineWidth = 1.6; c.beginPath();
-      for (const [dx, dy] of [[-12, -9], [16, 6], [-6, 11], [10, -10], [24, -2], [-14, 4]]) { c.moveTo(50, -50); c.lineTo(50 + dx, -50 + dy); }
+    const x = ZONE_X.truck, H = 106.8, w = H * 994 / 536, by = G + 2 - (S.truckBounce || 0);
+    const left = x - w / 2, top = by - H;
+    if (ready(CAR_IMG)) c.drawImage(CAR_IMG, left, top, w, H);
+    if (S.truckBroken) {
+      const cx = left + 0.352 * w, cy = top + 0.168 * H;
+      c.strokeStyle = '#f4fbff'; c.lineWidth = 1.8; c.beginPath();
+      for (const [dx, dy] of [[-22, -8], [20, 5], [-9, 12], [14, -10], [26, -1], [-18, 6], [4, 14]]) { c.moveTo(cx, cy); c.lineTo(cx + dx, cy + dy); }
       c.stroke();
     }
-    rr(c, 70, -30, 9, 8, 3); ink(c, '#ffd83a', 1.5);
-    for (const wx of [-50, 50]) {
-      c.beginPath(); c.arc(wx, -14, 14, 0, 7); ink(c, '#2a2836', 3);
-      c.beginPath(); c.arc(wx, -14, 6, 0, 7); c.fillStyle = '#c9ced8'; c.fill();
-    }
-    c.restore();
-    sign(c, x - 24, G - 118, '×5', '#9be8f5');
+    sign(c, x, top - 16, '×5', '#9be8f5');
   }
-  // skyscraper
+  // Billionaire Tower (the player's picture): the roof is at G - 470
   {
-    const x = ZONE_X.tower, top = G - 470;
-    const body = () => { c.beginPath(); c.rect(x - 58, top, 116, 470); };
-    body(); ink(c, '#4f71ad', 3);
-    cel(c, body, () => c.rect(x + 20, top, 40, 470), '#3e5c93');
-    c.save(); body(); c.clip();
-    for (let yy = top + 26; yy < G - 16; yy += 24) for (let xx = x - 48; xx < x + 48; xx += 19) {
-      c.fillStyle = ((xx * 7 + yy * 3) | 0) % 7 > 2 ? '#ffe08a' : '#2d4170'; c.fillRect(xx, yy, 11, 14);
-    }
-    c.restore();
-    c.beginPath(); c.moveTo(x - 66, top + 2); c.lineTo(x + 66, top + 2); c.lineTo(x + 58, top - 10); c.lineTo(x - 58, top - 10); c.closePath();
-    ink(c, '#f2c23a', 2.6);
-    c.strokeStyle = OUT; c.lineWidth = 6; c.beginPath(); c.moveTo(x + 30, top - 10); c.lineTo(x + 30, top - 56); c.stroke();
-    c.strokeStyle = '#f2c23a'; c.lineWidth = 2.6; c.stroke();
-    c.beginPath(); c.arc(x + 30, top - 58, 4.5, 0, 7); ink(c, Math.sin(t * 4) > 0 ? '#ff5050' : '#8a2020', 1.6);
+    const x = ZONE_X.tower, H = 470 / (0.945 - 0.067), w = H * 561 / 1074;
+    const top = G - 470 - 0.067 * H;
+    if (ready(TOWER_IMG)) c.drawImage(TOWER_IMG, x - w / 2, top, w, H);
     if (S.towerBroken) {
-      c.beginPath(); c.moveTo(x - 30, top - 10); c.lineTo(x - 18, top - 2); c.lineTo(x - 8, top - 12); c.lineTo(x + 6, top - 1); c.lineTo(x + 22, top - 10); c.lineTo(x + 16, top + 22); c.lineTo(x - 24, top + 18); c.closePath();
+      const rt = G - 470;
+      c.beginPath(); c.moveTo(x - 30, rt - 4); c.lineTo(x - 18, rt + 4); c.lineTo(x - 8, rt - 6); c.lineTo(x + 6, rt + 5); c.lineTo(x + 22, rt - 4); c.lineTo(x + 16, rt + 26); c.lineTo(x - 24, rt + 22); c.closePath();
       ink(c, '#15131c', 2);
     }
-    sign(c, x, top + 40, '×50', '#ffd23f');
+    sign(c, x, G - 150, '×50', '#ffd23f');
   }
-  // golden dome
+  // villa (the player's picture): 5.000×, he lands on the upper roof
   {
-    const x = ZONE_X.dome;
-    const base = () => { c.beginPath(); c.rect(x - 84, G - 84, 168, 84); };
-    base(); ink(c, '#f4f0e6', 3);
-    for (let i = -66; i <= 66; i += 22) { rr(c, x + i - 6, G - 76, 12, 76, 3); ink(c, '#ffffff', 1.6); }
-    cel(c, base, () => c.rect(x - 90, G - 20, 180, 20), 'rgba(160,150,120,.25)');
-    c.beginPath(); c.rect(x - 94, G - 96, 188, 14); ink(c, '#ebe5d6', 2.6);
-    const dome = () => { c.beginPath(); c.ellipse(x, G - 96, 60, 56, 0, Math.PI, 0); c.closePath(); };
-    dome(); ink(c, '#f5c63c', 3);
-    cel(c, dome, () => c.ellipse(x + 40, G - 96, 40, 60, 0, 0, 7), '#d99a1c');
-    c.beginPath(); c.ellipse(x - 26, G - 128, 8, 14, -0.5, 0, 7); c.fillStyle = '#fff3c2'; c.fill();
-    c.beginPath(); c.rect(x - 7, G - 162, 14, 12); ink(c, '#f5c63c', 2.2);
-    c.beginPath(); c.arc(x, G - 167, 5.5, 0, 7); ink(c, '#fff3c2', 2);
-    sign(c, x, G - 42, '5.000×', '#ffd23f');
+    const x = ZONE_X.dome, H = 150 / 0.895, w = H * 1242 / 534;
+    if (ready(VILLA_IMG)) c.drawImage(VILLA_IMG, x - w / 2, G - 150, w, H);
+    sign(c, x + 105, G - 132, '5.000×', '#ffd23f');
   }
 }
 
@@ -751,7 +722,7 @@ export function createFreefallScene(canvas) {
       S.planeX = DOOR_X + 560; S.x = S.planeX;
       if (fall.end.type === 'ground') {
         const z = fall.end.zone;
-        S.endX = z === 'grass' ? GRASS_X[Math.floor(rng(fall.end.c >>> 0)() * GRASS_X.length)] : z === 'truck' ? ZONE_X.truck + 48 : ZONE_X[z];
+        S.endX = z === 'grass' ? GRASS_X[Math.floor(rng(fall.end.c >>> 0)() * GRASS_X.length)] : LAND_X[z];
       }
       cam.y = FF.PLANE_Y - (H / scale) * 0.45;
       setPhase('intro');
@@ -1080,7 +1051,7 @@ export function createFreefallScene(canvas) {
     S.truckBounce = Math.max(0, S.truckBounce - dt * 30);
     const Z = FF_ZONES[z];
     if (z !== 'grass' && !S.banner && S.landT > 0.35) {
-      S.banner = { title: z === 'truck' ? 'SCHEIBE KAPUTT!' : z === 'tower' ? 'HOCHHAUS-TREFFER!' : z === 'tramp' ? 'GOLDENES TRAMPOLIN!' : 'GOLDENE KUPPEL!', sub: Z.flat ? 'JACKPOT 5.000×' : `BONUS ×${Z.mult}`, t: 0 };
+      S.banner = { title: z === 'truck' ? 'SCHEIBE KAPUTT!' : z === 'tower' ? 'BILLIONAIRE TOWER!' : z === 'tramp' ? 'GOLDENES TRAMPOLIN!' : 'LUXUS-VILLA!', sub: Z.flat ? 'JACKPOT 5.000×' : `BONUS ×${Z.mult}`, t: 0 };
       sfx.land(Z.flat ? 100 : Z.mult);
     }
     const p = clamp((S.landT - 0.7) / 1.3, 0, 1);
