@@ -39,6 +39,8 @@ export const FF_ZONES = {
   tower: { id: 'tower', label: 'Billionaire Tower', mult: 50 },
   tramp: { id: 'tramp', label: 'Geldberg', mult: 100 },
   dome: { id: 'dome', label: 'Luxus-Villa', flat: FF.CAP },
+  // he lands on the grass, his best friend rides up and hands him an award
+  friend: { id: 'friend', label: 'Best Friend Award', mult: 7.29 },
 };
 
 // Probability of each encounter per slot.
@@ -52,8 +54,8 @@ const SLOT_P = {
 // Probability of each landing zone (the rest is grass). Tuned so that every
 // mode pays back 96 % of what it costs (see tests/freefall.test.mjs).
 export const ZONE_P = {
-  normal: [['dome', 0.00002], ['tramp', 0.003], ['tower', 0.00868], ['truck', 0.0938]],
-  chaos: [['dome', 0.002], ['tramp', 0.06], ['tower', 0.33622], ['truck', 0.30]],
+  normal: [['dome', 0.00002], ['tramp', 0.003], ['tower', 0.00868], ['truck', 0.0702], ['friend', 0.015]],
+  chaos: [['dome', 0.002], ['tramp', 0.06], ['tower', 0.33622], ['truck', 0.2374], ['friend', 0.04]],
 };
 
 // Small, fast, seedable PRNG (sfc32), the same on server and page.
@@ -161,6 +163,6 @@ export const ffPay = (bet, mb) => Math.floor((bet * mb) / 10000);
 // How a finished jump ended, for result bars and history lists.
 export const FF_END_LABEL = {
   engine: 'Unfall: Triebwerk', bird: 'Unfall: Vogel', cloud: 'Auf Wolke gelandet',
-  grass: 'Wiese', truck: 'Pickup ×5', tower: 'Billionaire Tower ×50', tramp: 'Geldberg ×100', dome: 'Luxus-Villa 5.000×',
+  grass: 'Wiese', friend: 'Best Friend Award ×7,29', truck: 'Pickup ×5', tower: 'Billionaire Tower ×50', tramp: 'Geldberg ×100', dome: 'Luxus-Villa 5.000×',
 };
 export const ffEndLabel = (r) => FF_END_LABEL[r.end === 'cloud' ? 'cloud' : r.zone] || '';

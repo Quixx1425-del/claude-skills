@@ -65,14 +65,14 @@ test('payout in cents', () => {
 function rtp(mode, n) {
   const world = mode === 'chaos' ? 'chaos' : 'normal';
   const q = Object.fromEntries(ZONE_P[world]);
-  const qg = 1 - q.dome - q.tramp - q.tower - q.truck;
+  const qg = 1 - q.dome - q.tramp - q.tower - q.truck - q.friend;
   const cap = FF.CAP / 1e4;
   let sum = 0;
   for (const s of seeds(n, 777)) {
     const f = generateFall(s, mode);
     const c = f.end.c / 1e4;
     if (f.end.type === 'cloud') sum += c;
-    else if (f.end.type === 'ground') sum += qg * c + q.truck * Math.min(cap, 5 * c) + q.tower * Math.min(cap, 50 * c) + q.tramp * Math.min(cap, 100 * c) + q.dome * cap;
+    else if (f.end.type === 'ground') sum += qg * c + q.truck * Math.min(cap, 5 * c) + q.tower * Math.min(cap, 50 * c) + q.tramp * Math.min(cap, 100 * c) + q.friend * Math.min(cap, 7.29 * c) + q.dome * cap;
   }
   return sum / n / FF_MODES[mode].cost;
 }

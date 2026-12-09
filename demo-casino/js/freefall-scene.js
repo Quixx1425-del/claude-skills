@@ -33,7 +33,7 @@ const SKY_PAD = 450;      // the sky reaches this far beyond the ground scene on
 // Ground layout: an empty meadow on both sides (where a jump without a bonus
 // lands, well away from everything), the bonus spots in between.
 const ZONE_X = { tramp: 480, truck: 760, tower: 1100, dome: 1530 };   // centre of each picture
-const LAND_X = { tramp: 480, truck: 760 - 57, tower: 1100, dome: 1530 - 68 }; // where he touches down
+const LAND_X = { tramp: 480, truck: 760 - 57, tower: 1100, dome: 1530 - 68, friend: 135 }; // where he touches down
 const GRASS_X = [60, 135, 1910, 1970];
 const OUT = '#1f1d26';
 const toV = (y) => FF.PLANE_Y + (y - FF.PLANE_Y) * DEPTH_K;   // server depth -> drawn depth
@@ -545,6 +545,8 @@ const CAR_IMG = loadImg('/img/zone_car.webp');
 const TOWER_IMG = loadImg('/img/zone_tower.webp');
 const VILLA_IMG = loadImg('/img/zone_villa.webp');
 const MONEY_IMG = loadImg('/img/zone_money.webp');
+const VIKING_IMG = loadImg('/img/viking.webp');
+const AWARD_IMG = loadImg('/img/award.webp');
 const GROUND_LINE = 123, GROUND_X = -150;
 function drawGround(c, t, S) {
   if (ready(GROUND_IMG)) {
@@ -622,6 +624,31 @@ function drawZones(c, t, S) {
     }
     sign(c, x, G - 150, '×50', '#ffd23f');
   }
+  // Best Friend Award: he lies on the grass, his friend gallops up from the
+  // right and the award pops up above them
+  if (only === 'friend' && S.friend) {
+    const t = S.friend.t, x0 = LAND_X.friend;
+    const ride = clamp((t - 0.45) / 1.35, 0, 1);
+    const rx = x0 + lerp(560, 110, 1 - Math.pow(1 - ride, 2.2));
+    const moving = ride < 1;
+    const bob = moving ? -Math.abs(Math.sin(t * 13)) * 9 : -Math.abs(Math.sin(t * 2.2)) * 2;
+    const tilt = moving ? Math.sin(t * 13) * 0.05 : 0;
+    if (ready(VIKING_IMG) && t > 0.45) {
+      const H = 132, w = H * 420 / 620;
+      c.save(); c.translate(rx, G + 4 + bob); c.rotate(tilt);
+      c.drawImage(VIKING_IMG, -w / 2, -H, w, H);
+      c.restore();
+      if (moving && Math.random() < 0.5) S.parts.push({ x: rx + 25, y: G - 4, vx: 40 + Math.random() * 60, vy: -30 - Math.random() * 40, life: 0.5, max: 0.6, kind: 'dust', color: '#c9a76a', rot: 0, vr: 0, size: 4 + Math.random() * 4 });
+    }
+    if (ready(AWARD_IMG) && t > 1.9) {
+      // small, right above the rider (the camera shows more sky for this, see update())
+      const k = backOut((t - 1.9) / 0.5), w = 150, h = w * 431 / 560;
+      c.save(); c.translate(rx, G - 136 - h / 2 - 6 + Math.sin(t * 2.4) * 3); c.scale(k, k);
+      c.globalAlpha = clamp((t - 1.9) / 0.2, 0, 1);
+      c.drawImage(AWARD_IMG, -w / 2, -h / 2, w, h);
+      c.restore();
+    }
+  }
   // villa (the player's picture): 5.000×, he lands on the upper roof
   if (only === 'dome') {
     const x = ZONE_X.dome, H = 150 / 0.895, w = H * 1242 / 534;
@@ -680,7 +707,7 @@ export function createFreefallScene(canvas) {
       x: DOOR_X, y: FF.PLANE_Y - FEET, vx: 0, vy: 0, rot: 0, vr: 0, dMax: FF.PLANE_Y, pose: 'stand', showGuy: true, scale: 1,
       planeX: DOOR_X, planeY: FF.PLANE_Y, evI: 0, used: new Set(), parts: [], labels: [], fx: [], shake: 0, flash: 0,
       mb: 0, pulse: 0, banner: null, space: 0, flipT: 1, flipDir: 1, flipBase: 0, flipDur: 0.55, squash: 0, bounces: 0,
-      truckBroken: false, towerBroken: false, truckBounce: 0, trampSag: 0, birdOn: false, contact: false, landT: 0, engineShake: 0,
+      truckBroken: false, towerBroken: false, friend: null, truckBounce: 0, trampSag: 0, birdOn: false, contact: false, landT: 0, engineShake: 0,
       ft: 0, nextBump: 0.5, bump: null, ride: null,
       bend: { hip: 0, neck: 0, wh: 0, wn: 0 },
     });
@@ -1025,6 +1052,7 @@ export function createFreefallScene(canvas) {
       const vIn = Math.max(S.vy, 260);
       knock(S.vx > 30 ? 1 : S.vx < -30 ? -1 : (Math.random() < 0.5 ? -1 : 1), clamp(vIn / HS, 0.5, 1.3));
       if (z === 'grass') { burst(S.x, f.end.y, 20, 'dust', ['#c9a76a', '#7fd17f', '#e8d6a8'], 170); S.shake = 0.3; S.vy = -vIn * 0.32; label('GELANDET!', '#ffffff', 24); }
+      if (z === 'friend') { burst(S.x, f.end.y, 20, 'dust', ['#c9a76a', '#7fd17f', '#e8d6a8'], 170); S.shake = 0.3; S.vy = -vIn * 0.32; S.friend = { t: 0 }; }
       if (z === 'truck') { S.truckBroken = true; S.shake = 0.55; burst(S.x, f.end.y + 10, 30, 'glass', ['#e8f6ff', '#ffffff', '#8fd3ff'], 280); S.vy = -vIn * 0.55; S.truckBounce = 8; }
       if (z === 'tower') { S.towerBroken = true; S.shake = 0.8; S.showGuy = false; S.vy = 0; burst(S.x, f.end.y, 34, 'debris', ['#ffc83d', '#5e86d6', '#dfe4f0'], 300); }
       if (z === 'tramp') { S.trampSag = 1; S.vy = -1250; S.flipT = 0; S.flipDir = 1; S.flipBase = 0; S.rot = 0; S.flipDur = 1.1; burst(S.x, f.end.y, 26, 'bill', ['#4cbf68'], 420, 260); }
@@ -1037,7 +1065,7 @@ export function createFreefallScene(canvas) {
       S.vy += GRAV * dt; S.y += S.vy * dt;
       S.vx += ((S.endX - S.x) * 14 - S.vx * 6) * dt; S.x += S.vx * dt;
       if (S.flipT < 1) { S.flipT = Math.min(1, S.flipT + dt / S.flipDur); S.rot = S.flipDir * Math.PI * 2 * ease(S.flipT); }
-      else S.rot += (0 - S.rot) * Math.min(1, dt * 10);
+      else S.rot += ((z === 'friend' && S.y >= surf - 1 ? -1.45 : 0) - S.rot) * Math.min(1, dt * (z === 'friend' ? 4 : 10)); // flat on his back while his friend comes
       if (S.y >= surf) {
         S.y = surf;
         const rest = z === 'tramp' ? 0.42 : z === 'truck' ? 0.4 : z === 'dome' ? 0.4 : 0.3;
@@ -1050,18 +1078,19 @@ export function createFreefallScene(canvas) {
       }
       S.pose = S.vy !== 0 || S.y < surf - 1 ? 'flail' : 'cheer';
     }
+    if (S.friend) S.friend.t += dt;
     S.trampSag = Math.max(0, S.trampSag - dt * 3);
     S.truckBounce = Math.max(0, S.truckBounce - dt * 30);
     const Z = FF_ZONES[z];
-    if (z !== 'grass' && !S.banner && S.landT > 0.35) {
-      S.banner = { title: z === 'truck' ? 'SCHEIBE KAPUTT!' : z === 'tower' ? 'BILLIONAIRE TOWER!' : z === 'tramp' ? 'GELDBERG!' : 'LUXUS-VILLA!', sub: Z.flat ? 'JACKPOT 5.000×' : `BONUS ×${Z.mult}`, t: 0 };
+    if (z !== 'grass' && !S.banner && S.landT > (z === 'friend' ? 2.0 : 0.35)) {
+      S.banner = { title: z === 'friend' ? 'BESTER FREUND!' : z === 'truck' ? 'SCHEIBE KAPUTT!' : z === 'tower' ? 'BILLIONAIRE TOWER!' : z === 'tramp' ? 'GELDBERG!' : 'LUXUS-VILLA!', sub: Z.flat ? 'JACKPOT 5.000×' : `BONUS ×${String(Z.mult).replace('.', ',')}`, t: 0 };
       sfx.land(Z.flat ? 100 : Z.mult);
     }
-    const p = clamp((S.landT - 0.7) / 1.3, 0, 1);
+    const p = z === 'friend' ? clamp((S.landT - 2.2) / 1.0, 0, 1) : clamp((S.landT - 0.7) / 1.3, 0, 1);
     const prev = S.mb;
     S.mb = Math.round(lerp(f.end.c, f.end.mb, ease(p)));
     if (S.mb > prev) S.pulse = Math.max(S.pulse, 0.5);
-    if (S.landT >= (z === 'grass' ? 1.3 : 2.8) && S.vy === 0 && S.showGuy) setPhase('result');
+    if (S.landT >= (z === 'grass' ? 1.3 : z === 'friend' ? 4.2 : 2.8) && S.vy === 0 && S.showGuy) setPhase('result');
   }
 
   function engineAccident(dt) {
@@ -1135,7 +1164,9 @@ export function createFreefallScene(canvas) {
     let ty = S.y - viewH * CAM_Y, tx = S.x - viewW / 2;
     if (ph === 'intro' || ph === 'door' || ph === 'idle' || (S.fall && S.fall.accident)) { ty = planeTy; tx = DOOR_X - viewW / 2; }
     if (['hole-in', 'space-fall', 'space', 'hole-out'].includes(ph)) { ty = S.hy - viewH * CAM_Y; tx = S.hx - viewW / 2; }
-    const ground = G + 130 - viewH;
+    // Best Friend Award: less ground, more sky, so the award fits under the banner
+    const friendEnd = S.fall && S.fall.end.zone === 'friend' && (ph === 'land' || ph === 'result' || ph === 'over');
+    const ground = G + (friendEnd ? 20 : 130) - viewH;
     if (ph === 'land' || ph === 'result' || ph === 'over' || ty > ground) {
       ty = Math.min(ty, ground);
       if (viewW < W_WORLD) tx = clamp(tx, -70, W_WORLD + 70 - viewW);

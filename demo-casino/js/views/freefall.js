@@ -79,6 +79,7 @@ export function renderFreefall(app) {
       <h3>Landung</h3>
       <div class="ptable"><table>
         <tr><th>Wiese</th><td>Zähler × 1</td></tr>
+        <tr><th>Best Friend Award (auf der Wiese)</th><td>Zähler × 7,29</td></tr>
         <tr><th>Pickup (Scheibe kaputt)</th><td>Zähler × 5</td></tr>
         <tr><th>Billionaire Tower</th><td>Zähler × 50</td></tr>
         <tr><th>Geldberg</th><td>Zähler × 100</td></tr>
