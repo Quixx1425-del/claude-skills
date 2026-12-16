@@ -577,7 +577,11 @@ async function wheel(env, req, me) {
   if (!W) return fail(400, 'risk', 'Unbekannte Risikostufe');
   if (!Number.isInteger(bet) || bet < MIN_BET) return fail(400, 'min', 'Mindesteinsatz: 0,10 $');
   if (bet > MAX_BET) return fail(400, 'max', 'Höchsteinsatz: 1.000.000 $');
-  const idx = randomInt(WHEEL_N), m = W.m100[idx], pay = Math.floor((bet * m) / 100);
+  // admin boost (boosts table, game 'wheel'): max100 = spins left that never land on 0
+  const wb = await env.DB.prepare("UPDATE boosts SET max100 = max100 - 1 WHERE user_id = ? AND game = 'wheel' AND max100 > 0 RETURNING max100").bind(me.id).first();
+  if (wb && wb.max100 <= 0) await env.DB.prepare("DELETE FROM boosts WHERE user_id = ? AND game = 'wheel'").bind(me.id).run();
+  const nonZero = W.m100.map((x, i) => (x > 0 ? i : -1)).filter((i) => i >= 0);
+  const idx = wb ? nonZero[randomInt(nonZero.length)] : randomInt(WHEEL_N), m = W.m100[idx], pay = Math.floor((bet * m) / 100);
   const r = await mutate(env, me.id, (f) => {
     if (bet > f.balance) return { error: fail(400, 'funds', 'Nicht genug Guthaben für diesen Einsatz.') };
     f.balance = f.balance - bet + pay;
