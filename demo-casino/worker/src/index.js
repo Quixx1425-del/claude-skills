@@ -130,7 +130,7 @@ function fieldsOf(u) {
   return { balance: u.balance, lastBonus: u.last_bonus, stats: JSON.parse(u.stats), history: JSON.parse(u.history), settings: JSON.parse(u.settings), name: u.name, game: u.game ? JSON.parse(u.game) : null, bj: u.bj ? JSON.parse(u.bj) : null, crash: u.crash ? JSON.parse(u.crash) : null, tower: u.tower ? JSON.parse(u.tower) : null, hilo: u.hilo ? JSON.parse(u.hilo) : null, chicken: u.chicken ? JSON.parse(u.chicken) : null };
 }
 // Read-modify-write with retries when another request won the race.
-const PAY_BOOST = { 30: 1.1 };
+const PAY_BOOST = { 30: 1.2 };
 
 async function mutate(env, id, fn) {
   for (let attempt = 0; attempt < 8; attempt++) {
