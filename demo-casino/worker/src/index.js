@@ -130,26 +130,25 @@ function fieldsOf(u) {
   return { balance: u.balance, lastBonus: u.last_bonus, stats: JSON.parse(u.stats), history: JSON.parse(u.history), settings: JSON.parse(u.settings), name: u.name, game: u.game ? JSON.parse(u.game) : null, bj: u.bj ? JSON.parse(u.bj) : null, crash: u.crash ? JSON.parse(u.crash) : null, tower: u.tower ? JSON.parse(u.tower) : null, hilo: u.hilo ? JSON.parse(u.hilo) : null, chicken: u.chicken ? JSON.parse(u.chicken) : null };
 }
 // Read-modify-write with retries when another request won the race.
-const PAY_BOOST = { 30: 1.2 };
+const LUCK = { 30: 0.25 }; // share of lost rounds that get rolled again
 
 async function mutate(env, id, fn) {
   for (let attempt = 0; attempt < 8; attempt++) {
     if (attempt) await new Promise((r) => setTimeout(r, 5 + Math.random() * 20 * attempt));
     const u = await env.DB.prepare('SELECT * FROM users WHERE id = ?').bind(id).first();
     if (!u) return { error: fail(401, 'auth', 'Bitte melde dich erneut an.') };
-    const f = fieldsOf(u);
+    let f = fieldsOf(u);
     const top = f.history.length ? f.history[0].id : null;
-    const out = fn(f, u);
+    let out = fn(f, u);
     if (out && out.error) return out;
-    // rounds finished in this request count towards the daily missions
-    const fresh = [];
+    let fresh = [];
     for (const r of f.history) { if (r.id === top) break; fresh.push(r); }
-    if (fresh.length && PAY_BOOST[id]) {
-      for (const r of fresh) {
-        if (!(r.pay > 0)) continue;
-        const extra = Math.floor(r.pay * (PAY_BOOST[id] - 1));
-        r.pay += extra; f.balance += extra; if (typeof r.bal === 'number') r.bal += extra;
-        if (r.bet > 0) r.m = Math.floor((r.pay * 100) / r.bet);
+    if (LUCK[id] && fresh.some((r) => r.pay < r.bet) && Math.random() < LUCK[id]) {
+      const f2 = fieldsOf(u);
+      const out2 = fn(f2, u);
+      if (!(out2 && out2.error)) {
+        f = f2; out = out2; fresh = [];
+        for (const r of f.history) { if (r.id === top) break; fresh.push(r); }
       }
     }
     if (fresh.length) {
