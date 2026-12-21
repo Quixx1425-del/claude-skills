@@ -7,7 +7,7 @@ export const BONUS_AMOUNT = 100000;       // $1,000.00
 export const BONUS_INTERVAL = 60 * 60 * 1000;
 export const HISTORY_CAP = 300;
 export const MIN_BET = 10;                // $0.10
-export const MAX_BET = 100000000;         // $1,000,000.00
+export const MAX_BET = 1e12;              // practically unlimited (balance is the limit)
 const SAVE_GAP = 700;                     // ms between persisted writes
 
 export const NAME_RE = /^[A-Za-z0-9_.\-ÄÖÜäöüß]{3,20}$/;
