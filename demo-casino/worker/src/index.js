@@ -165,6 +165,12 @@ async function register(env, req) {
   if (!NAME_RE.test(n)) return fail(400, 'name', 'Spielername: 3–20 Zeichen (Buchstaben, Ziffern, _ . -).');
   if (nameBlocked(n)) { await banHere(env, req, null, `Registrierung als ${n}`); return blockedFail(); }
   if (await ipBlocked(env, req)) return blockedFail();
+  // at most 2 new accounts per connection and day (against farming the start money)
+  const ip = clientIp(req);
+  if (ip) {
+    const recent = await env.DB.prepare('SELECT COUNT(*) AS n FROM users WHERE last_ip = ? AND created > ?').bind(ip, Date.now() - 864e5).first();
+    if (recent.n >= 2) return fail(429, 'toomany', 'Von diesem Anschluss wurden heute schon 2 Konten erstellt. Bitte morgen wieder versuchen.');
+  }
   if (String(pass).length < 6 || String(pass).length > 200) return fail(400, 'pass', 'Das Passwort braucht mindestens 6 Zeichen.');
   const exists = await env.DB.prepare('SELECT id FROM users WHERE name_key = ?').bind(n.toLowerCase()).first();
   if (exists) return fail(409, 'taken', 'Dieser Spielername ist schon vergeben.');
