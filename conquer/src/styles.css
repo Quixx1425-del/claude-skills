@@ -1,0 +1,75 @@
+@import 'tailwindcss';
+
+@theme {
+  --color-ink: #121614;
+  --color-ink-2: #1b211e;
+  --color-ink-3: #28302c;
+  --color-line: #39433e;
+  --color-bone: #f0ebe0;
+  --color-ash: #a9b0a8;
+  --color-flag: #f2512b;
+  --color-flag-ink: #2a0d05;
+  --color-gain: #7fd1ae;
+  --color-loss: #ff9d84;
+  /* Fenster des virtuellen Computers */
+  --color-sheet: #faf8f3;
+  --color-sheet-2: #efebe1;
+  --color-rule: #ddd6c7;
+  --color-type: #17201d;
+  --color-type-2: #5b655f;
+  --font-sans: 'Archivo Variable', system-ui, sans-serif;
+  --font-hub: 'DM Sans Variable', system-ui, sans-serif;
+  --font-forge: 'Fraunces Variable', Georgia, serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, monospace;
+  --shadow-window: 0 24px 60px -12px rgb(5 12 10 / 0.55), 0 2px 6px rgb(5 12 10 / 0.3);
+  --shadow-panel: 0 16px 40px -14px rgb(5 8 6 / 0.6);
+}
+
+@layer base {
+  html, body, #root { height: 100%; overflow: hidden; overscroll-behavior: none; }
+  body { margin: 0; background: #1d1f1d; color: var(--color-bone); font-family: var(--font-sans); -webkit-font-smoothing: antialiased; }
+  button, input, select { font: inherit; color: inherit; }
+  button:not(:disabled) { cursor: pointer; }
+  button:disabled { cursor: not-allowed; }
+  :focus-visible { outline: 2px solid var(--color-flag); outline-offset: 2px; }
+  h1, h2, h3, p { margin: 0; }
+}
+
+@layer components {
+.tnum { font-variant-numeric: tabular-nums; }
+.wide { font-stretch: 118%; }
+.scroll { overflow: auto; scrollbar-width: thin; scrollbar-color: rgb(125 135 128 / 0.5) transparent; }
+
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem; min-height: 2.5rem; padding: 0 1rem; border-radius: 0.6rem; font-weight: 600; white-space: nowrap; transition: background-color 0.15s, color 0.15s, transform 0.12s, opacity 0.15s; }
+.btn:active:not(:disabled) { transform: translateY(1px); }
+.btn:disabled { opacity: 0.42; }
+.btn-flag { background: var(--color-flag); color: var(--color-flag-ink); }
+.btn-flag:hover:not(:disabled) { background: #ff6b46; }
+.btn-dark { background: var(--color-ink-3); color: var(--color-bone); }
+.btn-dark:hover:not(:disabled) { background: var(--color-line); }
+.btn-quiet:hover:not(:disabled) { background: rgb(130 140 132 / 0.18); }
+
+.hud { background: rgb(18 22 20 / 0.93); border-radius: 0.9rem; box-shadow: var(--shadow-panel); }
+.hotspot { display: flex; align-items: center; height: 2.25rem; padding: 0 0.6rem; border-radius: 999px; background: rgb(18 22 20 / 0.88); color: var(--color-bone); font: 600 0.84rem var(--font-sans); white-space: nowrap; transition: background-color 0.18s, color 0.18s; }
+.hotspot span { max-width: 0; overflow: hidden; opacity: 0; transition: max-width 0.25s, margin 0.25s, opacity 0.18s; }
+.hotspot:hover span, .hotspot:focus-visible span, .hotspot.is-hover span { max-width: 12rem; margin-left: 0.45rem; opacity: 1; }
+.hotspot:hover, .hotspot.is-hover { background: var(--color-flag); color: var(--color-flag-ink); }
+
+}
+
+input[type='range'] { appearance: none; height: 1.5rem; background: transparent; cursor: pointer; }
+input[type='range']::-webkit-slider-runnable-track { height: 5px; border-radius: 9px; background: var(--color-line); }
+input[type='range']::-moz-range-track { height: 5px; border-radius: 9px; background: var(--color-line); }
+input[type='range']::-webkit-slider-thumb { appearance: none; width: 18px; height: 18px; margin-top: -6.5px; border-radius: 50%; background: var(--color-flag); }
+input[type='range']::-moz-range-thumb { width: 18px; height: 18px; border: 0; border-radius: 50%; background: var(--color-flag); }
+input[type='number']::-webkit-inner-spin-button { display: none; }
+input[type='number'] { appearance: textfield; }
+
+/* Websites reagieren auf die Breite ihres Fensters, nicht auf den Bildschirm. */
+.site { container-type: inline-size; height: 100%; }
+
+@keyframes rise { from { opacity: 0; transform: translateY(10px); } }
+@keyframes slide-in { from { opacity: 0; transform: translateX(24px); } }
+.rise { animation: rise 0.32s cubic-bezier(0.2, 0.8, 0.3, 1) backwards; }
+.slide-in { animation: slide-in 0.3s cubic-bezier(0.2, 0.8, 0.3, 1) backwards; }
+@media (prefers-reduced-motion: reduce) { .rise, .slide-in { animation: none; } }
