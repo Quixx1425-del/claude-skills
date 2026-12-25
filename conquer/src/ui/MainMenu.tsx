@@ -35,10 +35,10 @@ export function MainMenu() {
     <div ref={root} className="absolute inset-0">
       <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(90deg,rgb(12_15_13/.88),rgb(12_15_13/.55)_34%,transparent_62%)] max-md:bg-[linear-gradient(0deg,rgb(12_15_13/.94),rgb(12_15_13/.5)_60%,transparent)]" />
       <div className="absolute inset-y-0 left-0 flex w-full max-w-xl flex-col justify-end p-7 sm:justify-center sm:p-14">
-        <div data-in className="flex items-end gap-3">
-          <Logo className="mb-1 h-13 sm:h-17" />
+        <div data-in className="flex items-center gap-2">
+          <Logo className="h-11 w-10 shrink-0 sm:h-15 sm:w-14" />
           <div>
-            <h1 className="text-[clamp(2.9rem,9vw,5rem)] leading-[0.9] font-extrabold tracking-[-0.03em]" style={{ fontStretch: '125%' }}>CONQUER</h1>
+            <h1 className="text-[clamp(2.5rem,8vw,4rem)] leading-[0.9] font-extrabold tracking-[-0.03em]" style={{ fontStretch: '125%' }}>CONQUER</h1>
           </div>
         </div>
         <p data-in className="mt-4 max-w-sm text-lg leading-snug text-bone/80">The Online Empire. Ein Zimmer, ein alter Laptop, 500 €. Der Rest liegt an dir.</p>

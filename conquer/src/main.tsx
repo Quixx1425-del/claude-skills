@@ -1,8 +1,8 @@
 import '@fontsource-variable/archivo/wdth.css';
 import '@fontsource-variable/dm-sans/index.css';
 import '@fontsource-variable/fraunces/index.css';
-import '@fontsource/ibm-plex-mono/400.css';
-import '@fontsource/ibm-plex-mono/600.css';
+import '@fontsource/ibm-plex-mono/latin-400.css';
+import '@fontsource/ibm-plex-mono/latin-600.css';
 import './styles.css';
 import gsap from 'gsap';
 import { createRoot } from 'react-dom/client';
