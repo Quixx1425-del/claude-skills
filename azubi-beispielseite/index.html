@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="de"><head><meta charset="utf-8">
+<title>Ausbildung bei Elektro Falk</title>
+<meta name="claude:search" content="Beispiel einer mobilen Ausbildungsseite für einen erfundenen Elektrobetrieb. Zeigt freie Plätze, Gehalt pro Lehrjahr, Tagesablauf, Anforderungen und Ansprechpartnerin, dazu einen Baukasten für die erste Nachricht. Blaues Titelbild mit Werkstattraum und Lichtschalter zum Antippen. Auch: Karriereseite, Azubi-Landingpage.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="Ausbildung zum/zur Elektroniker/in: Gehalt, Alltag und Kontakt auf einen Blick.">
+<style>
+@font-face{font-family:Barlow;font-weight:400;font-display:swap;src:url(fonts/barlow-latin-400-normal.woff2)}
+@font-face{font-family:Barlow;font-weight:600;font-display:swap;src:url(fonts/barlow-latin-600-normal.woff2)}
+@font-face{font-family:BarlowSC;font-weight:700;font-display:swap;src:url(fonts/barlow-semi-condensed-latin-700-normal.woff2)}
+:root{color-scheme:light dark;--bg:light-dark(#fff,#10151c);--ink:light-dark(#15202e,#eef3f8);--soft:light-dark(#4a586a,#aebccb);--blue:#0a55c4;--link:light-dark(#0a55c4,#8fbcff);--tint:light-dark(#e3eefc,#18263a);--line:light-dark(#c9d5e3,#2f3d4e);--cu:light-dark(#a4501f,#e08a55);--y:#ffd91a}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:16px;scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 Barlow,Arial,sans-serif;overflow-x:clip}
+h1,h2,h3,.num{font-family:BarlowSC,"Arial Narrow",Arial,sans-serif;font-weight:700;line-height:1.06;margin:0;text-wrap:balance}
+h1{font-size:clamp(36px,6vw,54px)}h2{font-size:clamp(30px,4.4vw,42px);margin-bottom:22px}h3{font-size:22px}
+p{margin:0 0 12px;max-width:62ch}
+a{color:var(--link)}
+.band{padding:clamp(40px,6vw,76px) max(5vw,18px)}.in{max-width:1140px;margin:auto}
+.tint{background:var(--tint)}
+.demo{background:var(--y);color:#15202e;font-size:15px;padding:9px max(5vw,18px);text-align:center}
+.hero{background:var(--blue);color:#fff}
+.hero .in{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);align-items:stretch}
+.txt{padding:clamp(30px,5vw,64px) 28px clamp(30px,5vw,64px) max(5vw,18px);align-self:center}
+.hero .in{max-width:none}
+.brand{font:700 21px BarlowSC,Arial,sans-serif;margin-bottom:26px}
+.hero p{font-size:19px;margin:16px 0 22px}
+.facts{display:flex;flex-wrap:wrap;gap:10px 28px;margin:0 0 26px;padding:0;list-style:none}
+.facts b{display:block;font:700 27px/1.1 BarlowSC,Arial,sans-serif}
+.btns{display:flex;flex-wrap:wrap;gap:10px}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:50px;padding:10px 22px;border-radius:6px;border:2px solid transparent;font:600 17px Barlow,Arial,sans-serif;text-decoration:none;cursor:pointer;background:var(--y);color:#15202e}
+.btn.o{background:none;border-color:#fff;color:#fff}
+.btn:hover{filter:brightness(.94)}
+:focus-visible{outline:3px solid var(--cu);outline-offset:3px}.hero :focus-visible{outline-color:#fff}
+.room{position:relative;min-height:340px;background:#123a78}
+.room svg{position:absolute;inset:0;width:100%;height:100%;display:block}
+.room .lit{opacity:0;transition:opacity .25s}.room.on .lit{opacity:1}
+.room.on .dark{opacity:0}.dark{transition:opacity .25s}
+#sw{position:absolute;right:7%;bottom:34%;width:74px;height:74px;border-radius:9px;border:0;background:#f4f6f8;box-shadow:0 3px 0 #a9b6c5;cursor:pointer;padding:9px}
+#sw i{display:block;height:100%;border-radius:5px;background:linear-gradient(#fff 50%,#d5dde6 50%)}
+.on #sw i{background:linear-gradient(#d5dde6 50%,#fff 50%)}
+#swt{position:absolute;right:7%;bottom:calc(34% - 34px);width:120px;margin-right:-23px;text-align:center;font-size:15px;font-weight:600;color:#fff}.on #swt{color:#15202e}
+.pay{display:grid;gap:14px}
+.pay div{display:grid;grid-template-columns:7em 1fr;align-items:center;gap:12px}
+.pay span{background:var(--blue);color:#fff;border-radius:0 6px 6px 0;padding:9px 14px;font:700 25px/1.1 BarlowSC,Arial,sans-serif;text-align:right;white-space:nowrap}
+.pay div:last-child span{background:light-dark(#a4501f,#a4501f)}
+.note{color:var(--soft);font-size:15px;margin-top:16px}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:36px 56px}
+.day{list-style:none;margin:0;padding:0;border-left:5px solid var(--cu)}
+.day li{position:relative;padding:0 0 24px 26px}.day li:last-child{padding-bottom:0}
+.day li::before{content:"";position:absolute;left:-12px;top:5px;width:19px;height:19px;border-radius:50%;background:var(--bg);border:5px solid var(--cu)}
+.day b{font:700 20px BarlowSC,Arial,sans-serif;margin-right:10px;color:var(--cu)}
+ul.l{margin:12px 0 0;padding-left:20px}ul.l li{margin-bottom:8px}
+.yr{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:26px}.yr p{margin-top:8px}
+.yr>div{border-top:5px solid var(--blue);padding-top:14px}
+.per{display:grid;grid-template-columns:170px minmax(0,1fr);gap:34px;align-items:center}
+.per svg{width:170px;height:170px;border-radius:50%}
+.tel{font:700 32px/1.2 BarlowSC,Arial,sans-serif;color:inherit}
+.mail{overflow-wrap:anywhere}
+fieldset{border:0;padding:0;margin:0 0 18px}legend{font-weight:600;margin-bottom:8px;padding:0}
+.ch{display:flex;flex-wrap:wrap;gap:8px}
+.ch label{position:relative}.ch input{position:absolute;opacity:0;inset:0;width:100%;height:100%;margin:0;cursor:pointer}
+.ch span{display:flex;align-items:center;min-height:46px;padding:8px 16px;border:2px solid var(--line);border-radius:6px;background:var(--bg)}
+.ch input:checked+span{background:var(--blue);border-color:var(--blue);color:#fff}.ch input:focus-visible+span{outline:3px solid var(--cu);outline-offset:2px}
+#msg{background:var(--bg);border-radius:14px 14px 14px 2px;padding:20px 22px;white-space:pre-line;margin-bottom:16px;max-width:none}
+#ok{margin-left:4px;font-weight:600;align-self:center}
+details{border-bottom:1px solid var(--line)}summary{cursor:pointer;padding:16px 0;font-weight:600;font-size:18px}details p{padding-bottom:8px}
+footer{background:#0b2247;color:#fff;font-size:15px;padding:28px max(5vw,18px) 34px}footer p{max-width:none;margin:0 auto 6px;max-width:1140px}
+.bar{display:none}
+@media(max-width:760px){
+.hero .in,.two{grid-template-columns:minmax(0,1fr)}.txt{padding:26px 18px 30px}.room{min-height:270px;order:-1}.brand{margin-bottom:16px}
+.yr{grid-template-columns:repeat(2,minmax(0,1fr))}.pay div{grid-template-columns:5.4em 1fr}
+.bar{display:flex;gap:10px;position:sticky;bottom:0;background:var(--bg);border-top:1px solid var(--line);padding:10px 18px}.bar .btn{flex:1;padding:8px}.bar .b{background:var(--blue);color:#fff}}
+@media(max-width:460px){.per{grid-template-columns:1fr;gap:18px}.per svg{width:120px;height:120px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
+</style></head><body>
+<div class="demo">Beispielseite: Betrieb, Personen und Zahlen sind erfunden.</div>
+<header class="hero"><div class="in">
+<div class="txt"><div class="brand">Elektro Falk</div>
+<h1>Mach in Musterstadt das Licht an</h1>
+<p>Ausbildung zum/zur Elektroniker/in für Energie- und Gebäudetechnik (m/w/d) in einem Team von 12 Leuten.</p>
+<ul class="facts"><li><b>2 Plätze</b>noch frei</li><li><b>1. August 2027</b>geht es los</li><li><b>1.000 €</b>im 1. Lehrjahr</li></ul>
+<div class="btns"><a class="btn" href="#kontakt">Kontakt aufnehmen</a><a class="btn o" href="#tag">So läuft ein Tag</a></div></div>
+<div class="room" id="room">
+<svg viewBox="0 0 640 560" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+<g class="dark"><rect width="640" height="560" fill="#123a78"/><rect y="440" width="640" height="120" fill="#0c2a59"/></g>
+<g class="lit"><rect width="640" height="560" fill="#ffe98a"/><path d="M250 178 20 560h560L350 178z" fill="#fff5c4"/><rect y="440" width="640" height="120" fill="#d99a63"/><ellipse cx="300" cy="490" rx="250" ry="42" fill="#efbd85"/></g>
+<path d="M300 0v112" stroke="#15202e" stroke-width="6"/><path d="M286 108h28v18h-28z" fill="#a4501f"/><path d="M222 182c0-36 32-58 78-58s78 22 78 58z" fill="#0a55c4"/><path d="M340 131c24 9 38 26 38 51h-34c2-20 1-37-4-51z" fill="#07409a"/>
+<path class="lit" d="M272 182h56a28 26 0 0 1-56 0z" fill="#fff"/><path class="dark" d="M272 182h56a28 26 0 0 1-56 0z" fill="#8fa6c6"/>
+<g><rect x="70" y="372" width="350" height="18" rx="3" fill="#a4501f"/><rect x="70" y="384" width="350" height="7" fill="#7d3a14"/><path d="M96 390h20v120H96zM374 390h20v120h-20z" fill="#7d3a14"/></g>
+<g><rect x="112" y="306" width="132" height="66" rx="7" fill="#d92b2b"/><rect x="112" y="340" width="132" height="32" rx="5" fill="#ab1c1c"/><path d="M152 306v-16h52v16" fill="none" stroke="#15202e" stroke-width="9"/><rect x="168" y="332" width="20" height="16" rx="2" fill="#f4f6f8"/></g>
+<g transform="translate(330 336)"><circle r="36" fill="#f4f6f8"/><circle r="36" fill="none" stroke="#b9c4d1" stroke-width="5"/><circle r="26" fill="none" stroke="#b9c4d1" stroke-width="4"/><circle r="14" fill="#a4501f"/><path d="M36 0q42 4 44 60t30 60" fill="none" stroke="#f4f6f8" stroke-width="10"/><path d="M108 118l16 10M108 118l6 18M108 118l19 1" stroke-width="4" stroke="#a4501f"/></g>
+<g><rect x="62" y="150" width="112" height="140" rx="6" fill="#f4f6f8"/><path d="M174 156v128q0 6-6 6h-14V150h14q6 0 6 6z" fill="#cfd8e2"/><path d="M76 172h72v24H76zM76 208h72v24H76zM76 244h72v24H76z" fill="#aebccb"/><path d="M82 176h8v16h-8zM96 176h8v16h-8zM110 176h8v16h-8zM124 176h8v16h-8zM82 212h8v16h-8zM96 212h8v16h-8zM110 212h8v16h-8zM82 248h8v16h-8zM96 248h8v16h-8z" fill="#15202e"/></g>
+</svg>
+<button id="sw" aria-pressed="false" aria-label="Licht einschalten"><i></i></button><span id="swt">Drück mal</span>
+</div></div></header>
+
+<main>
+<section class="band" id="gehalt"><div class="in"><h2>Das verdienst du</h2><div class="pay" id="pay"></div>
+<p class="note">Brutto pro Monat. Dazu 30 Tage Urlaub, Arbeitskleidung und Werkzeug stellen wir.</p></div></section>
+
+<section class="band tint" id="tag"><div class="in two"><div><h2>Ein Tag auf der Baustelle</h2><p>Du fährst immer mit jemandem aus dem Team mit. Allein gelassen wirst du nicht.</p><p>In der Berufsschule lernst du die Theorie, im Betrieb die Praxis. Für Klassenarbeiten bekommst du bei uns Zeit zum Üben.</p></div><ol class="day" id="day"></ol></div></section>
+
+<section class="band"><div class="in"><h2>Was du in 3,5 Jahren lernst</h2><div class="yr" id="yr"></div></div></section>
+
+<section class="band tint"><div class="in two"><div><h2>Das solltest du mitbringen</h2><ul class="l"><li>Einen Schulabschluss, egal welchen</li><li>Lust, mit den Händen zu arbeiten</li><li>Pünktlichkeit, weil das Team auf dich wartet</li></ul></div><div><h2>Das ist uns egal</h2><ul class="l"><li>Eine Vier in Mathe</li><li>Lücken im Lebenslauf</li><li>Ob du schon mal eine Bohrmaschine gehalten hast</li></ul></div></div></section>
+
+<section class="band" id="kontakt"><div class="in two"><div><h2>Sprich mit Jana</h2><div class="per">
+<svg viewBox="0 0 170 170" role="img" aria-label="Illustration von Jana Falk"><rect width="170" height="170" fill="#ffd91a"/><path d="M48 92c-6-48 14-66 38-66s44 18 38 66l6 34H42z" fill="#5b2c14"/><path d="M72 96h28v32H72z" fill="#d99a72"/><path d="M22 170c2-34 24-46 64-46s60 12 62 46z" fill="#0a55c4"/><path d="M68 124q18 20 36 0l-4 34H72z" fill="#07409a"/><ellipse cx="86" cy="76" rx="27" ry="33" fill="#efb48d"/><path d="M58 72c4-26 20-32 32-32 14 0 22 12 24 30-20-2-34-8-40-18-2 10-8 16-16 20z" fill="#5b2c14"/><circle cx="76" cy="78" r="3" fill="#15202e"/><circle cx="97" cy="78" r="3" fill="#15202e"/><path d="M76 92q10 9 20 0" fill="none" stroke="#a4501f" stroke-width="3.5" stroke-linecap="round"/></svg>
+<div><h3>Jana Falk</h3><p>Ausbilderin und Elektromeisterin</p></div></div>
+<p style="margin-top:22px"><a class="tel" href="tel:+493023125014">030 23125 014</a><br>Montag bis Freitag, 8 bis 16 Uhr</p><p><a class="mail" href="mailto:ausbildung@elektro-falk.example">ausbildung@elektro-falk.example</a></p>
+<p>Danach kommst du einen Tag zum Schnuppern. Passt es für beide, machen wir den Vertrag.</p></div>
+<div class="tint" style="padding:clamp(20px,3vw,32px);border-radius:10px"><h3 style="margin-bottom:16px">Keine Ahnung, was du schreiben sollst?</h3>
+<fieldset><legend>Ich möchte</legend><div class="ch" id="c1"></div></fieldset>
+<fieldset><legend>Ich bin gerade</legend><div class="ch" id="c2"></div></fieldset>
+<p id="msg" aria-live="polite"></p><div class="btns"><button class="btn" id="cp">Text kopieren</button><span id="ok" role="status"></span></div></div></div></section>
+
+<section class="band tint"><div class="in"><h2>Häufige Fragen</h2>
+<details open><summary>Brauche ich ein Anschreiben?</summary><p>Nein. Ein Anruf oder eine kurze Nachricht reicht. Dein Zeugnis bringst du zum Schnuppertag mit.</p></details>
+<details><summary>Brauche ich einen Führerschein?</summary><p>Nein. Du fährst mit dem Team vom Betrieb aus los.</p></details>
+<details><summary>Kann ich erst ein Praktikum machen?</summary><p>Ja, in den Ferien oder als Schulpraktikum. Ruf einfach an.</p></details>
+<details><summary>Werde ich nach der Ausbildung übernommen?</summary><p>Darüber sprechen wir spätestens sechs Monate vor deiner Prüfung, damit du planen kannst.</p></details></div></section>
+</main>
+<footer><p>Elektro Falk, Beispielweg 1, Musterstadt</p><p>Beispielseite ohne echten Betrieb. Auf der fertigen Seite stehen hier Impressum und Datenschutz des Betriebs.</p></footer>
+<nav class="bar" aria-label="Schnellkontakt"><a class="btn b" href="tel:+493023125014">Anrufen</a><a class="btn" href="#kontakt">Schreiben</a></nav>
+<script>{
+// ---- Hier pro Betrieb anpassen ----
+const PAY=[1000,1060,1130,1200];
+const DAY=[["7:00","Treffpunkt im Betrieb, Auto laden"],["7:30","Baustelle: Leitungen verlegen, Dosen setzen"],["9:30","Frühstückspause mit dem Team"],["10:00","Verteilerkasten anschließen und gemeinsam prüfen"],["12:30","Mittag"],["13:00","Beim Kunden: Lampen und Schalter montieren"],["15:45","Feierabend"]];
+const YR=[["1. Jahr","Leitungen verlegen, Steckdosen und Schalter setzen, sicher arbeiten"],["2. Jahr","Verteiler bauen, Schaltpläne lesen, erster Teil der Gesellenprüfung"],["3. Jahr","Fehler suchen, Photovoltaik und Ladestationen anschließen"],["4. Jahr","Eigene kleine Projekte, nach sechs Monaten Gesellenprüfung"]];
+const W={"ein Praktikum":"ich würde gern ein Praktikum bei Ihnen machen.","die Ausbildung":"ich interessiere mich für die Ausbildung ab August 2027.","erst mal schnuppern":"ich würde gern einen Tag bei Ihnen reinschnuppern."};
+const S={"in der Schule":"Ich gehe noch zur Schule.","fertig mit der Schule":"Ich bin mit der Schule fertig.","in einer anderen Ausbildung":"Ich mache gerade eine andere Ausbildung und möchte wechseln."};
+// -----------------------------------
+const $=i=>document.getElementById(i),max=Math.max(...PAY);
+$('pay').innerHTML=PAY.map((p,i)=>`<div>${i+1}. Lehrjahr<span style="width:${p/max*100}%">${p.toLocaleString('de-DE')} €</span></div>`).join('');
+$('day').innerHTML=DAY.map(([t,x])=>`<li><b>${t}</b>${x}</li>`).join('');
+$('yr').innerHTML=YR.map(([t,x])=>`<div><h3>${t}</h3><p>${x}</p></div>`).join('');
+const chips=(id,o)=>$(id).innerHTML=Object.keys(o).map((k,i)=>`<label><input type="radio" id="${id}-${i}" name="${id}" value="${k}"${i?'':' checked'}><span>${k}</span></label>`).join('');
+chips('c1',W);chips('c2',S);
+const val=n=>document.querySelector(`[name=${n}]:checked`).value;
+const msg=()=>{$('msg').textContent=`Hallo Frau Falk,\n${W[val('c1')]} ${S[val('c2')]} Wann kann ich Sie am besten anrufen?\nViele Grüße\n(dein Name)`;$('ok').textContent=''};
+$('kontakt').addEventListener('change',msg);msg();
+$('cp').addEventListener('click',async()=>{try{await navigator.clipboard.writeText($('msg').textContent);$('ok').textContent='Kopiert'}catch{getSelection().selectAllChildren($('msg'));$('ok').textContent='Markiert, jetzt kopieren'}});
+$('sw').addEventListener('click',()=>{const on=$('room').classList.toggle('on');$('sw').setAttribute('aria-pressed',on);$('sw').setAttribute('aria-label',on?'Licht ausschalten':'Licht einschalten');$('swt').textContent=on?'Läuft!':'Drück mal'});
+}</script></body></html>
