@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="de"><head><meta charset="utf-8">
+<title>Tischler-Ausbildung bei Brettmoor</title>
+<meta name="claude:search" content="Beispiel einer schlichten Ausbildungsseite für eine erfundene Tischlerei. Beim Scrollen setzt sich ein 3D-Holztisch über drei Lehrjahre zusammen, ein Zollstock zeigt den Arbeitstag. Mit Gehalt, Alltag, Infos für Eltern und Kontakt. Auch: Karriereseite, Azubi-Seite, Schreinerei.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="Tischler/in werden: drei Lehrjahre, Gehalt, Alltag und Probewoche auf einer Seite.">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">{"imports":{"three":"./lib/three.module.min.js"}}</script>
+</head><body>
+<header><a href="#start">Tischlerei Brettmoor</a><a href="#kontakt">Kontakt</a></header>
+
+<main>
+<section class="story" id="start">
+  <div class="stage"><canvas id="c" aria-hidden="true"></canvas><img id="still" src="tisch.png" alt="Kleiner heller Holztisch mit dunkler Schublade" hidden></div>
+  <div class="steps">
+    <div class="step"><div>
+      <h1>Tischler/in werden</h1>
+      <p>Ausbildung (m/w/d) ab 1. September 2027 in unserer Werkstatt in Musterhausen. Ein Platz ist frei.</p>
+      <p class="first"><a href="#geld">850 € im ersten Jahr</a><a href="#kontakt">Probewoche machen</a></p>
+    </div></div>
+    <div class="step"><div>
+      <h2>1. Jahr: Zwei Bretter, die halten</h2>
+      <p>Du lernst messen, anreißen, sägen und stemmen. Diese Ecke heißt Schwalbenschwanz. Sie hält durch ihre Form, und deine ersten werden schief.</p>
+    </div></div>
+    <div class="step"><div>
+      <h2>2. Jahr: Aus Ecken wird ein Möbel</h2>
+      <p>Du baust Schubladen und kleine Möbel und lernst die Maschinen kennen. Nach der Hälfte kommt die Zwischenprüfung.</p>
+    </div></div>
+    <div class="step"><div>
+      <h2>3. Jahr: Dein Gesellenstück</h2>
+      <p>Du entwirfst ein eigenes Möbel und baust es in höchstens 100 Stunden. Danach nimmst du es mit nach Hause.</p>
+    </div></div>
+  </div>
+</section>
+
+<section class="wrap" id="geld">
+  <h2>Was du verdienst</h2>
+  <dl class="pay"><div><dt>1. Jahr</dt><dd>850 €</dd></div><div><dt>2. Jahr</dt><dd>950 €</dd></div><div><dt>3. Jahr</dt><dd>1.100 €</dd></div></dl>
+  <p class="side">Brutto im Monat. Dazu 30 Tage Urlaub bei einer Fünf-Tage-Woche. Werkzeug und Arbeitskleidung bekommst du von uns.</p>
+</section>
+
+<section class="wrap" id="tag">
+  <h2>Ein normaler Dienstag</h2>
+  <div class="day" id="day"><div class="rule" id="rule" aria-hidden="true"><i id="mark"></i></div><ol id="list"></ol></div>
+</section>
+
+<section class="wrap split">
+  <h2>Ehrlich gesagt</h2>
+  <div><p>Es ist laut, es staubt und manche Platten sind schwer. Wir fangen um sieben an, auch im Januar.</p>
+  <p>Dafür siehst du jeden Nachmittag, was du geschafft hast. Eine gute Note in Mathe hilft, wichtiger ist uns, dass du sorgfältig bist und fragst, wenn du etwas nicht weißt.</p></div>
+</section>
+
+<section class="wrap split">
+  <h2>Für deine Eltern</h2>
+  <dl class="facts">
+    <div><dt>Schule</dt><dd>Berufsschule und Betrieb wechseln sich ab. Die Schulzeit wird bezahlt.</dd></div>
+    <div><dt>Sicherheit</dt><dd>An Maschinen wird erst nach Einweisung und unter Aufsicht gearbeitet.</dd></div>
+    <div><dt>Arbeitszeit</dt><dd>40 Stunden in der Woche, keine Wochenenden.</dd></div>
+    <div><dt>Danach</dt><dd>Gesellenbrief, später Meister oder Techniker. Mit dem Meister ist auch ein Studium möglich.</dd></div>
+  </dl>
+</section>
+
+<section class="contact" id="kontakt"><div class="wrap">
+  <h2>Komm eine Woche vorbei</h2>
+  <p>Ruf an oder schreib zwei Sätze. Einen Lebenslauf brauchst du dafür nicht. Marten Brettmoor, der Meister, meldet sich innerhalb von drei Werktagen.</p>
+  <a class="big" href="tel:+493023125027">030 23125 027</a>
+  <a class="big" href="mailto:werkstatt@brettmoor.example">werkstatt@brettmoor.example</a>
+</div></section>
+</main>
+<footer class="wrap"><p>Tischlerei Brettmoor, Beispielweg 4, Musterhausen</p><p>Demoseite: Betrieb, Personen und Zahlen sind erfunden. Impressum und Datenschutz kommen auf der echten Seite vom Betrieb.</p></footer>
+<script type="module" src="holz.js"></script>
+<script src="tag.js"></script>
+</body></html>
