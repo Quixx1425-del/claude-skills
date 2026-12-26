@@ -11,7 +11,6 @@ const LAYERS = [
   [3, 0.62, 0.4, 0.9],
   [6, 0.72, 0.24, 0.5], // golden calyx
 ]
-const AMBIENT = 7
 
 const PHI2 = 1.32471795724474602596
 const R1 = 1 / PHI2
@@ -99,17 +98,13 @@ export function buildParticles(count) {
   for (let i = 0; i < count; i++) {
     for (let k = 0; k < 4; k++) seed[i * 4 + k] = Math.random()
 
-    if (i % 400 === 0) {
-      petal[i * 4 + 3] = AMBIENT
-    } else {
-      const r = Math.random() * area
-      const p = petals.find((q) => r <= q.end) ?? petals[petals.length - 1]
-      p.n++
-      petal[i * 4] = frac(0.5 + p.n * R1) * 2 - 1
-      petal[i * 4 + 1] = lut(frac(0.5 + p.n * R2))
-      petal[i * 4 + 2] = p.az
-      petal[i * 4 + 3] = p.layer
-    }
+    const r = Math.random() * area
+    const p = petals.find((q) => r <= q.end) ?? petals[petals.length - 1]
+    p.n++
+    petal[i * 4] = frac(0.5 + p.n * R1) * 2 - 1
+    petal[i * 4 + 1] = lut(frac(0.5 + p.n * R2))
+    petal[i * 4 + 2] = p.az
+    petal[i * 4 + 3] = p.layer
 
     ring[i * 2] = frac(0.5 + i * R1)
     ring[i * 2 + 1] = frac(0.5 + i * R2)

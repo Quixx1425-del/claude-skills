@@ -5,7 +5,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js'
 import { buildGlyphAtlas, buildParticles } from './geometry.js'
 import { fieldFragment, fieldVertex, finalFragment, particleFragment, particleVertex } from './shaders.js'
-import { CUES, LOOP, ramp, sample } from './timeline.js'
+import { LOOP, ramp, sample } from './timeline.js'
 
 const PARTICLES = 190000
 const FOV = 30
@@ -83,7 +83,7 @@ export class Stage {
     this.final = new ShaderPass({
       uniforms: {
         tDiffuse: u(null), tGlow: u(null), uRes: u(new THREE.Vector2()), uLight: u(new THREE.Vector2(0.5, 0.5)),
-        uClock: u(0), uWarmth: u(0), uHaze: u(0),
+        uClock: u(0),
       },
       vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }',
       fragmentShader: finalFragment,
@@ -248,8 +248,6 @@ export class Stage {
     const f = this.final.uniforms
     f.tGlow.value = this.bloom.renderTargetsVertical[2].texture
     f.uClock.value = this.clock
-    f.uWarmth.value = 1 - ramp(t, CUES.wind, CUES.title + 2)
-    f.uHaze.value = ramp(t, 2, 7) * (1 - 0.95 * ramp(t, CUES.scatter, LOOP - 0.3))
     const light = new THREE.Vector3(0, s.lift + 0.1, 0).project(this.camera)
     f.uLight.value.set(light.x * 0.5 + 0.5, light.y * 0.5 + 0.5)
 

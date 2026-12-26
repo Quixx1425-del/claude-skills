@@ -157,7 +157,6 @@ void hide() {
 
 void main() {
   int layer = int(aPetal.w + .5);
-  bool ambient = layer == 7;
   vec3 dust = dustPoint();
   vec3 pos = dust;
   vec3 color = vec3(0.);
@@ -169,10 +168,7 @@ void main() {
   vec3 view = vec3(0., 0., 1.);
   vec3 spark = mix(mix(BLUSH, VIOLET, step(.55, aSeed.x)), mix(WHITE, GOLD, step(.7, aSeed.y)), step(.62, aSeed.w));
 
-  if (ambient) {
-    alpha = (.25 + .75 * aSeed.x) * (.55 + .45 * sin(uClock * (.4 + aSeed.y) + aSeed.z * TAU));
-    color = spark * .55;
-  } else {
+  {
     bool inTitle = aTitle.w > .5;
 
     float gather = quint((uTime - T_GATHER - 1.9 * fract(aSeed.x * 17.3 + aSeed.z) - .5 * aSeed.w) / 2.5);
@@ -356,14 +352,14 @@ void main() {
   float dist = clip.w;
   float coc = abs(dist - uFocus) / dist * uFocus * .055;
   float hero = step(.985, fract(aSeed.y * 53.1 + aSeed.x));
-  coc *= ambient ? 1. : mix(.12, .6, hero);
+  coc *= mix(.12, .6, hero);
   float unit = uPxPerUnit / dist;
-  float core = (ambient ? .012 : .0115 + .012 * hero + .007 * aSeed.x) * unit;
+  float core = (.0115 + .012 * hero + .007 * aSeed.x) * unit;
   float size = max(core * 2., 1.6) + coc * unit;
   gl_Position = clip;
   gl_PointSize = min(size, uRes.y * .12);
   float spread = max(core * 2., 1.6) / size;
-  vAlpha = alpha * mix(1., spread * spread, .86) * (ambient ? .38 : .42);
+  vAlpha = alpha * mix(1., spread * spread, .86) * .42;
   vSoft = smoothstep(.75, .25, spread);
   vGlyph = 24. + floor(aSeed.x * 39.99);
   vFill = vec3(size > uCell.y * .8 ? 1. : 0.);
@@ -470,7 +466,7 @@ export const finalFragment = /* glsl */ `
 precision highp float;
 uniform sampler2D tDiffuse, tGlow;
 uniform vec2 uRes, uLight;
-uniform float uClock, uWarmth, uHaze;
+uniform float uClock;
 varying vec2 vUv;
 
 float hash(vec2 p) {
@@ -508,21 +504,15 @@ void main() {
   }
   col += shaft * .0016;
 
-  // Near-black studio backdrop with a breath of violet and blue.
-  vec2 a = c * vec2(uRes.x / uRes.y, 1.);
-  float drift = .5 + .5 * sin(uClock * .13);
-  vec3 bg = vec3(.0022, .0016, .0050);
-  bg += vec3(.011, .005, .022) * exp(-dot(a - vec2(-.75, .42), a - vec2(-.75, .42)) * (2.2 + drift));
-  bg += vec3(.003, .006, .018) * exp(-dot(a - vec2(.8, -.35), a - vec2(.8, -.35)) * (2.6 - drift));
-  bg += mix(vec3(.012, .009, .022), vec3(.020, .007, .016), uWarmth) * uHaze * exp(-dot(a, a) * 5.);
-  col += bg;
-
   col *= 1. - .85 * smoothstep(.16, .62, r2);
   col = aces(col * .98);
   col = max(mix(vec3(dot(col, vec3(.2126, .7152, .0722))), col, 1.18), 0.);
   col = pow(col, vec3(1.12));
   col = mix(col * 12.92, 1.055 * pow(max(col, vec3(0.)), vec3(1. / 2.4)) - .055, step(.0031308, col));
-  col += (hash(gl_FragCoord.xy + fract(uClock * 7.) * 113.) - .5) / 110.;
+  // Pure black backdrop: cut the faint outer haze, keep the glow near the light.
+  float peak = max(col.r, max(col.g, col.b));
+  col *= smoothstep(.10, .34, peak);
+  col += (hash(gl_FragCoord.xy + fract(uClock * 7.) * 113.) - .5) / 110. * step(.02, peak * smoothstep(.10, .34, peak));
   gl_FragColor = vec4(col, 1.);
 }
 `
