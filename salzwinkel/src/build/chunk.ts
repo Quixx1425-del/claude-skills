@@ -1,6 +1,7 @@
 import { bridgeFrom } from '../core/rules'
 import type { World } from '../core/world'
 import { MeshBuilder, type MeshData } from './MeshBuilder'
+import { resort } from '../goldriff/build'
 import { facades } from './facade'
 import { plaza, quays } from './props'
 import { type Extras, ground, houseRoof, houseWalls } from './shell'
@@ -17,13 +18,17 @@ export function buildChunk(w: World, cx: number, cz: number, birthOf?: (key: str
   let ox = 0
   let oz = 0
   const b = new MeshBuilder(birthOf ? (k, d) => birthOf(k, d, ox, oz) : undefined)
-  const extras: Extras = { smokes: [], beacons: [], boats: [] }
+  const extras: Extras = { smokes: [], beacons: [], boats: [], helis: [] }
   for (let x = cx * CHUNK; x < (cx + 1) * CHUNK; x++)
     for (let z = cz * CHUNK; z < (cz + 1) * CHUNK; z++) {
       ox = x
       oz = z
       for (let y = 0; y <= w.maxLevel; y++) {
         if (!w.filled(x, y, z)) continue
+        if (w.mode === 'goldriff') {
+          resort(b, w, x, y, z, extras)
+          continue
+        }
         ground(b, w, x, y, z)
         supports(b, w, x, y, z)
         if (w.house(x, y, z)) {

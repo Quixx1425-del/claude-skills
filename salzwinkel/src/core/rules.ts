@@ -5,7 +5,7 @@
  */
 import { DX, DZ, inWorld } from './grid'
 import { hash } from './hash'
-import { DECK, EMPTY, type World } from './world'
+import { EMPTY, ROCK, type World } from './world'
 
 export const REACH = 6
 
@@ -368,8 +368,8 @@ export function supportAt(w: World, x: number, y: number, z: number): Support {
 export function landingBelow(w: World, x: number, y: number, z: number): { level: number; roof: boolean } | null {
   for (let k = y - 1; k >= 0; k--) {
     const v = w.get(x, k, z)
-    if (v >= 0) return { level: k + 1, roof: true }
-    if (v === DECK) return { level: k, roof: false }
+    if (v >= 0 || v === ROCK) return { level: k + 1, roof: true }
+    if (v !== EMPTY) return { level: k, roof: false }
   }
   return null
 }

@@ -1,7 +1,10 @@
 import { create } from 'zustand'
 import { planIsland, starterTown } from '../core/generator'
 import type { Cell, Hit } from '../core/picking'
-import { type Change, DECK, EMPTY, cellKey, isValidCell, planPaint, planPlace, planRemove } from '../core/world'
+import { type Discovery, discoveriesIn } from '../core/discoveries'
+import { type Item, ITEMS, RANKS, VILLAS, bareIsland, fameOf, planAtoll, planClear, planItem, starterResort } from '../goldriff/items'
+import { type CellTuple, type Change, DECK, EMPTY, type Mode, cellKey, isValidCell, planPaint, planPlace, planRemove } from '../core/world'
+import { PALETTE } from '../core/palette'
 import { play, setSound } from '../ui/audio'
 import { city } from './city'
 import { Saves, type SlotInfo, newId, parseFile, toFile } from './saves'
@@ -10,12 +13,12 @@ export type Tool = 'haus' | 'platz' | 'abriss' | 'farbe'
 export type Quality = 'auto' | 'hoch' | 'mittel' | 'niedrig'
 export type Level = 'hoch' | 'mittel' | 'niedrig'
 export type Symmetry = 'aus' | 'x' | 'z' | 'vier'
-export type Panel = 'staedte' | 'einstellungen' | 'hilfe' | null
+export type Panel = 'staedte' | 'einstellungen' | 'hilfe' | 'entdeckungen' | null
 
 export const saves = new Saves()
 
-interface Settings { color: number; hour: number; dayCycle: boolean; quality: Quality; sound: boolean; creative: boolean; seenHelp: boolean }
-const DEFAULTS: Settings = { color: 0, hour: 10.5, dayCycle: false, quality: 'auto', sound: true, creative: false, seenHelp: false }
+interface Settings { color: number; hour: number; dayCycle: boolean; quality: Quality; sound: boolean; creative: boolean; seenHelp: boolean; seenGoldriff: boolean }
+const DEFAULTS: Settings = { color: 0, hour: 10.5, dayCycle: false, quality: 'auto', sound: true, creative: false, seenHelp: false, seenGoldriff: false }
 const loadSettings = (): Settings => {
   try {
     return { ...DEFAULTS, ...(JSON.parse(saves.store.get('einstellungen') ?? '{}') as Partial<Settings>) }
@@ -27,6 +30,12 @@ const initial = loadSettings()
 const touchFirst = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches
 
 interface State extends Settings {
+  menu: boolean
+  mode: Mode
+  item: Item
+  villa: number
+  found: string[]
+  fame: ReturnType<typeof fameOf>
   level: Level
   tool: Tool
   symmetry: Symmetry
@@ -41,11 +50,13 @@ interface State extends Settings {
   panel: Panel
   photo: boolean
   toast: { text: string; id: number } | null
-  set: (p: Partial<Pick<State, 'tool' | 'symmetry' | 'brush' | 'panel' | 'photo' | 'level' | 'color' | 'hour' | 'dayCycle' | 'quality' | 'sound' | 'creative' | 'seenHelp'>>) => void
+  set: (p: Partial<Pick<State, 'menu' | 'item' | 'villa' | 'tool' | 'symmetry' | 'brush' | 'panel' | 'photo' | 'level' | 'color' | 'hour' | 'dayCycle' | 'quality' | 'sound' | 'creative' | 'seenHelp' | 'seenGoldriff'>>) => void
   say: (text: string) => void
   undo: () => void
   redo: () => void
-  newCity: () => void
+  newCity: (mode?: Mode) => void
+  preview: (mode: Mode) => void
+  enter: (mode: Mode) => void
   openCity: (id: string) => boolean
   copyCity: () => void
   deleteCity: (id: string) => void
@@ -55,12 +66,27 @@ interface State extends Settings {
 }
 
 const levelFor = (q: Quality): Level => (q === 'auto' ? (touchFirst ? 'mittel' : 'hoch') : q)
-const SETTING_KEYS = ['color', 'hour', 'dayCycle', 'quality', 'sound', 'creative', 'seenHelp'] as const
+const SETTING_KEYS = ['color', 'hour', 'dayCycle', 'quality', 'sound', 'creative', 'seenHelp', 'seenGoldriff'] as const
+
+function loadFound(): string[] {
+  try {
+    const l = JSON.parse(saves.store.get('entdeckungen') ?? '[]') as unknown
+    return Array.isArray(l) ? l.filter((x) => typeof x === 'string') : []
+  } catch {
+    return []
+  }
+}
 
 export const useGame = create<State>()((set, get) => {
   const fresh = (name: string) => ({ cityId: newId(), cityName: name })
   return {
     ...initial,
+    menu: true,
+    mode: 'hafen',
+    item: 'villa',
+    villa: 0,
+    found: loadFound(),
+    fame: { points: 0, rank: 0, next: RANKS[1].at, progress: 0 },
     level: levelFor(initial.quality),
     tool: 'haus',
     symmetry: 'aus',
@@ -96,11 +122,20 @@ export const useGame = create<State>()((set, get) => {
     },
     undo: () => city.undo() && play('undo'),
     redo: () => city.redo() && play('redo'),
-    newCity: () => {
+    newCity: (mode = get().mode) => {
       flushSave()
-      set({ ...fresh(freeName('Neue Stadt')), panel: null })
-      city.load([])
+      set({ ...fresh(freeName(mode === 'hafen' ? 'Neue Stadt' : 'Neue Insel')), panel: null, menu: false, mode, tool: 'haus' })
+      city.load(mode === 'hafen' ? [] : bareIsland(), mode)
       rememberCurrent()
+    },
+    preview: (mode) => {
+      if (mode === get().mode) return
+      flushSave()
+      openLast(mode)
+    },
+    enter: (mode) => {
+      get().preview(mode)
+      set({ menu: false, tool: 'haus' })
     },
     openCity: (id) => {
       flushSave()
@@ -109,15 +144,15 @@ export const useGame = create<State>()((set, get) => {
         get().say('Dieser Speicherstand lässt sich nicht lesen.')
         return false
       }
-      set({ cityId: id, cityName: f.name, panel: null })
-      city.load(f.cells)
+      set({ cityId: id, cityName: f.name, panel: null, menu: false, mode: f.world, tool: 'haus' })
+      city.load(f.cells, f.world)
       rememberCurrent()
       return true
     },
     copyCity: () => {
       flushSave()
       const name = freeName(get().cityName.replace(/ \(\d+\)$/, ''))
-      const ok = saves.save(newId(), name, city.world.toTuples())
+      const ok = saves.save(newId(), name, city.world.toTuples(), get().mode)
       set({ slots: saves.list() })
       get().say(ok ? `Kopie „${name}“ gesichert` : 'Der Speicher ist voll. Bitte exportieren oder alte Städte löschen.')
     },
@@ -128,8 +163,9 @@ export const useGame = create<State>()((set, get) => {
       set({ slots: saves.list() })
       if (active) {
         pending = false
-        set({ ...fresh(freeName('Neue Stadt')) })
-        city.load([])
+        const mode = get().mode
+        set({ ...fresh(freeName(mode === 'hafen' ? 'Neue Stadt' : 'Neue Insel')) })
+        city.load(mode === 'hafen' ? [] : bareIsland(), mode)
         rememberCurrent()
       }
     },
@@ -142,14 +178,15 @@ export const useGame = create<State>()((set, get) => {
     importCity: (text) => {
       const f = parseFile(text)
       flushSave()
-      set({ ...fresh(freeName(f.name)), panel: null })
-      city.load(f.cells)
+      set({ ...fresh(freeName(f.name)), panel: null, menu: false, mode: f.world, tool: 'haus' })
+      city.load(f.cells, f.world)
       scheduleSave()
       flushSave()
       get().say(`„${get().cityName}“ importiert`)
     },
     growIsland: (x, z) => {
-      const c = planIsland(city.world, x, z, Math.floor(Math.random() * 1e9))
+      const seed = Math.floor(Math.random() * 1e9)
+      const c = get().mode === 'hafen' ? planIsland(city.world, x, z, seed) : planAtoll(city.world, x, z, seed)
       if (!city.commit(c)) {
         get().say('Hier ist kein freies Wasser für eine neue Insel.')
         return false
@@ -169,7 +206,23 @@ function freeName(base: string) {
 // ───────────── Autosave ─────────────
 let timer: ReturnType<typeof setTimeout> | undefined
 let pending = false
-const rememberCurrent = () => saves.store.set('aktuell', useGame.getState().cityId)
+const slotKey = (m: Mode) => (m === 'hafen' ? 'aktuell' : 'aktuell:goldriff')
+function rememberCurrent() {
+  const { mode, cityId } = useGame.getState()
+  saves.store.set('welt', mode)
+  return saves.store.set(slotKey(mode), cityId)
+}
+/** Letzten Stand einer Welt öffnen, sonst ihre Startstadt. */
+function openLast(mode: Mode) {
+  const last = saves.store.get(slotKey(mode))
+  const f = last ? saves.load(last) : null
+  const ok = f && f.world === mode && last
+  const start: CellTuple[] = ok ? f.cells : mode === 'goldriff' ? starterResort() : last ? [] : starterTown()
+  const name = ok ? f.name : mode === 'goldriff' ? 'Goldriff' : 'Salzwinkel'
+  useGame.setState({ mode, cityId: ok ? last : newId(), cityName: ok ? name : freeName(name) })
+  city.load(start, mode)
+  saves.store.set('welt', mode)
+}
 function scheduleSave() {
   pending = true
   if (saves.store.persistent) useGame.setState({ saveState: 'ausstehend' })
@@ -181,9 +234,34 @@ export function flushSave() {
   if (!pending) return
   pending = false
   const { cityId, cityName } = useGame.getState()
-  const ok = saves.save(cityId, cityName, city.world.toTuples()) && rememberCurrent()
+  const ok = saves.save(cityId, cityName, city.world.toTuples(), city.world.mode) && rememberCurrent()
   useGame.setState({ slots: saves.list(), saveState: !saves.store.persistent ? 'fluechtig' : ok ? 'gespeichert' : 'fehler' })
 }
+
+let survey: ReturnType<typeof setTimeout> | undefined
+/** Ruhm und Entdeckungen neu bestimmen; nur Selbstgebautes zählt als Entdeckung. */
+function takeStock(built: boolean) {
+  const g = useGame.getState()
+  if (g.mode === 'goldriff') {
+    const fame = fameOf(city.world)
+    if (built && fame.rank > g.fame.rank) {
+      g.say(`Neuer Rang: ${RANKS[fame.rank].name}`)
+      play('island')
+      celebrate.fn?.()
+    }
+    useGame.setState({ fame })
+  }
+  if (!built) return
+  const fresh = discoveriesIn(city.world).filter((d: Discovery) => !g.found.includes(d.id))
+  if (!fresh.length) return
+  const found = [...g.found, ...fresh.map((d) => d.id)]
+  saves.store.set('entdeckungen', JSON.stringify(found))
+  useGame.setState({ found })
+  setTimeout(() => g.say(fresh.length > 1 ? `${fresh.length} neue Entdeckungen` : `Entdeckt: ${fresh[0].name}`), g.toast ? 1800 : 0)
+  play('redo')
+}
+/** Von der Szene gesetzt: startet ein Feuerwerk über der Stadt. */
+export const celebrate: { fn: null | (() => void) } = { fn: null }
 
 let booted = false
 export function boot() {
@@ -193,22 +271,21 @@ export function boot() {
   city.listen((e) => {
     useGame.setState({ canUndo: city.canUndo, canRedo: city.canRedo, count: city.world.cells.size })
     if (e.type === 'change') scheduleSave()
+    clearTimeout(survey)
+    survey = setTimeout(() => takeStock(e.type === 'change'), e.type === 'change' ? 450 : 0)
   })
   addEventListener('pagehide', flushSave)
   document.addEventListener('visibilitychange', () => document.hidden && flushSave())
-  const last = saves.store.get('aktuell')
-  const f = last ? saves.load(last) : null
-  if (f && last) {
-    useGame.setState({ cityId: last, cityName: f.name })
-    city.load(f.cells)
-  } else if (!last) city.load(starterTown())
-  else city.load([])
+  openLast(saves.store.get('welt') === 'goldriff' ? 'goldriff' : 'hafen')
 }
 
-export const exportJson = () => JSON.stringify(toFile(useGame.getState().cityName, city.world.toTuples()))
+export const exportJson = () => JSON.stringify(toFile(useGame.getState().cityName, city.world.toTuples(), city.world.mode))
 
 // ───────────── Bauen ─────────────
-export interface Aim { cells: Cell[]; mode: 'bauen' | 'abriss' | 'farbe'; ok: boolean }
+export interface Aim { cells: Cell[]; mode: 'bauen' | 'abriss' | 'farbe'; ok: boolean; why?: string }
+
+/** Farbe eines Zellwerts, z. B. für Staub und Vorschau */
+export const tint = (v: number) => (city.world.mode === 'goldriff' ? (v >= 0 ? VILLAS[v].wall : '#fff2cf') : PALETTE[Math.max(0, v)].wall)
 
 /** Welche Zellen trifft eine Aktion? Wird von Vorschau und Ausführung gemeinsam benutzt. */
 export function aimAt(hit: Hit | null, erase = false): Aim | null {
@@ -229,21 +306,44 @@ export function aimAt(hit: Hit | null, erase = false): Aim | null {
       if (symmetry === 'z' || symmetry === 'vier') add(x, base.y, -z)
       if (symmetry === 'vier') add(-x, base.y, -z)
     }
+  let why: string | undefined
+  const { item, villa } = useGame.getState()
   const cells = [...out.values()].filter((c) => {
+    if (city.world.mode === 'goldriff') {
+      if (mode === 'farbe') return city.world.house(c.x, c.y, c.z)
+      const p = mode === 'abriss' ? planClear(city.world, c.x, c.y, c.z) : planItem(city.world, item, villa, c.x, c.y, c.z)
+      why ||= p.why
+      return p.changes.length > 0
+    }
     const v = city.world.get(c.x, c.y, c.z)
     return mode === 'bauen' ? v < 0 && !(tool === 'platz' && v === DECK) : mode === 'farbe' ? v >= 0 : v !== EMPTY
   })
-  return { cells, mode, ok: cells.length > 0 }
+  return { cells, mode, ok: cells.length > 0, why }
 }
+
+const repaint = (from: number, to: number, x: number, y: number, z: number): Change[] => (from >= 0 && from !== to ? [{ x, y, z, from, to }] : [])
+export const itemValue = (i: Item) => ITEMS.find((k) => k.id === i)!.value
 
 export function act(hit: Hit | null, erase = false): Change[] {
   const aim = aimAt(hit, erase)
-  if (!aim?.ok) return []
-  const { tool, color } = useGame.getState()
+  if (!aim?.ok) {
+    if (aim?.why) useGame.getState().say(aim.why)
+    return []
+  }
+  const { tool, color, item, villa } = useGame.getState()
   const w = city.world
-  const changes = aim.cells.flatMap(({ x, y, z }) =>
+  const changes: Change[] = []
+  if (w.mode === 'goldriff') {
+    // Schritt für Schritt prüfen, damit sich große Pinsel nicht selbst in die Quere kommen
+    for (const { x, y, z } of aim.cells) {
+      const c = aim.mode === 'abriss' ? planClear(w, x, y, z).changes : aim.mode === 'farbe' ? repaint(w.get(x, y, z), villa, x, y, z) : planItem(w, item, villa, x, y, z).changes
+      w.apply(c)
+      changes.push(...c)
+    }
+    w.apply([...changes].reverse(), true)
+  } else changes.push(...aim.cells.flatMap(({ x, y, z }) =>
     aim.mode === 'abriss' ? planRemove(w, x, y, z) : aim.mode === 'farbe' ? planPaint(w, x, y, z, color) : planPlace(w, x, y, z, tool === 'platz' ? DECK : color),
-  )
+  ))
   if (!city.commit(changes)) return []
   const y = changes[0].y
   play(aim.mode === 'abriss' ? 'remove' : aim.mode === 'farbe' ? 'paint' : y === 0 && changes[0].from === EMPTY ? 'splash' : 'place', y)

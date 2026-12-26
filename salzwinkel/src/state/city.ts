@@ -1,4 +1,4 @@
-import { type CellTuple, type Change, World } from '../core/world'
+import { type CellTuple, type Change, type Mode, World } from '../core/world'
 
 /** Die laufende Stadt mit Verlauf. Lebt bewusst außerhalb von React; der Renderer hört auf `listen`. */
 export type CityEvent = { type: 'change'; changes: Change[] } | { type: 'reset' }
@@ -51,8 +51,8 @@ export class City {
     this.emit({ type: 'change', changes: c })
     return c
   }
-  load(cells: CellTuple[]) {
-    this.world.load(cells)
+  load(cells: CellTuple[], mode: Mode = this.world.mode) {
+    this.world.load(cells, mode)
     this.undoStack = []
     this.redoStack = []
     this.emit({ type: 'reset' })

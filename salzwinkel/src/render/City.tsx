@@ -11,7 +11,8 @@ import { dying, live } from './cityMaterial'
 import { U, touchShadows } from './env'
 
 /** Sammelpunkt für animierte Zusatzobjekte (Rauch, Leuchtfeuer, Boote) aller Abschnitte. */
-export const extras = { version: 0, smokes: [] as Extras['smokes'], beacons: [] as Extras['beacons'], boats: [] as Extras['boats'] }
+export const extras = {
+  helis: [] as Extras['helis'], version: 0, smokes: [] as Extras['smokes'], beacons: [] as Extras['beacons'], boats: [] as Extras['boats'] }
 export const cityStats = { triangles: 0, chunks: 0, lastBuildMs: 0 }
 
 interface Chunk { mesh: Mesh; data: MeshData; extras: Extras }
@@ -129,11 +130,13 @@ class CityRenderer {
   private collect() {
     extras.smokes = []
     extras.beacons = []
+    extras.helis = []
     extras.boats = []
     cityStats.triangles = 0
     for (const c of this.chunks.values()) {
       extras.smokes.push(...c.extras.smokes)
       extras.beacons.push(...c.extras.beacons)
+      extras.helis.push(...c.extras.helis)
       extras.boats.push(...c.extras.boats)
       cityStats.triangles += c.data.index.length / 3
     }

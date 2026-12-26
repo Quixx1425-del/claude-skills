@@ -5,14 +5,14 @@ import gsap from 'gsap'
 import { ToneMappingMode } from 'postprocessing'
 import { useEffect, useRef, useState } from 'react'
 import { NeutralToneMapping, type PerspectiveCamera, Vector2, Vector3 } from 'three'
-import { PALETTE } from '../core/palette'
 import { pick } from '../core/picking'
 import { city } from '../state/city'
-import { act, useGame } from '../state/useGame'
+import { act, tint, useGame } from '../state/useGame'
 import { unlockAudio } from '../ui/audio'
 import { CityMesh, cityCentre, cityStats } from './City'
 import { Cursor, aimState } from './Cursor'
 import { Beacons, Boats, Bursts, Gulls, Smoke, burst } from './Life'
+import { Dolphins, Fireworks, Helicopter } from './Fun'
 import { Lights, Sky } from './Sky'
 import { NO_REFLECT, Water } from './Water'
 import { controls } from './controls'
@@ -21,9 +21,9 @@ import { U, env, setHour } from './env'
 /** Schnittstelle der Szene für die Oberfläche */
 export const stage = {
   capture: null as null | (() => Promise<Blob | null>),
-  resetCamera(animate = true) {
+  resetCamera(animate = true, phi?: number) {
     const { centre, radius } = cityCentre()
-    controls.frame(centre.x, centre.z, radius, animate)
+    controls.frame(centre.x, centre.z, radius, animate, phi)
   },
 }
 
@@ -44,9 +44,9 @@ function Input() {
     let last: [number, number] | null = null
     const run = (x: number, y: number, erase: boolean) => {
       unlockAudio()
-      if (useGame.getState().photo) return
+      if (useGame.getState().photo || useGame.getState().menu) return
       const c = act(hitAt(x, y), erase)
-      if (c.length) burst(c, (i) => PALETTE[Math.max(0, i)].wall)
+      if (c.length) burst(c, tint)
       if (last) aimState.hit = hitAt(...last)
     }
     return controls.attach(gl.domElement, {
@@ -101,6 +101,27 @@ function Clock() {
   useEffect(() => {
     camera.layers.enable(NO_REFLECT)
   }, [camera])
+  return null
+}
+
+/** Stimmung der Welt, langsamer Schwenk im Startmenü, Kamera beim Wechsel einrahmen */
+function WorldMood() {
+  const mode = useGame((s) => s.mode)
+  const menu = useGame((s) => s.menu)
+  const id = useGame((s) => s.cityId)
+  useEffect(() => {
+    env.tropic = mode === 'goldriff'
+    setHour(env.hour)
+  }, [mode])
+  useEffect(() => {
+    controls.spin = menu
+    controls.enabled = !menu
+  }, [menu])
+  const first = useRef(true)
+  useEffect(() => {
+    if (first.current) first.current = false
+    else stage.resetCamera()
+  }, [id, menu])
   return null
 }
 
@@ -188,6 +209,10 @@ export function Scene() {
       <Smoke />
       <Beacons />
       <Bursts />
+      <Fireworks />
+      <Helicopter />
+      <Dolphins />
+      <WorldMood />
       <Cursor />
       <Water />
       {level === 'hoch' && <Effects />}

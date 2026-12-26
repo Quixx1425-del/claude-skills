@@ -4,10 +4,11 @@ import { Color } from 'three'
 export const M = {
   PAINT: 0, PLASTER: 1, BRICK: 2, PLANKS: 3, TILES: 4, COBBLE: 5, ASHLAR: 6, GLASS: 7,
   FOLIAGE: 8, DECKING: 9, LAMP: 10, GRASS: 11, THATCH: 12, SLATE: 13, CLOTH: 14, METAL: 15,
+  SAND: 16, POOL: 17, ROCK: 18, MARBLE: 19,
 } as const
 
-/** Einblend-Verhalten: 0 = aufploppen, 1 = aus dem Boden wachsen, 2 = Dach senkt sich auf */
-export const ANIM = { POP: 0, GROW: 1, ROOF: 2 } as const
+/** Einblend-Verhalten: 0 = aufploppen, 1 = aus dem Boden wachsen, 2 = Dach senkt sich auf, 3 = aufploppen und schwimmen */
+export const ANIM = { POP: 0, GROW: 1, ROOF: 2, FLOAT: 3 } as const
 
 export type V3 = [number, number, number]
 

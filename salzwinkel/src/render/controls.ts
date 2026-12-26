@@ -27,12 +27,13 @@ class Controls {
   private keys = new Set<string>()
   spin = false
   busy = false
+  enabled = true
   private fov = 32
 
   /** Rahmt die Stadt ein. */
-  frame(x: number, z: number, radius: number, animate = true) {
+  frame(x: number, z: number, radius: number, animate = true, phi = 1.02) {
     const portrait = innerWidth < innerHeight ? 1.7 : 1
-    const g = { x, z, theta: 0.62, phi: 1.02, dist: MathUtils.clamp(radius * 2.35 * portrait + 8, 18, 95) }
+    const g = { x, z, theta: 0.62, phi, dist: MathUtils.clamp(radius * 2.35 * portrait + 8, 18, 95) }
     // Kürzester Weg zurück statt mehrfacher Umdrehung
     this.goal.theta = MathUtils.euclideanModulo(this.goal.theta - g.theta + Math.PI, Math.PI * 2) - Math.PI + g.theta
     this.theta = MathUtils.euclideanModulo(this.theta - g.theta + Math.PI, Math.PI * 2) - Math.PI + g.theta
@@ -189,7 +190,7 @@ class Controls {
       this.zoom(Math.exp(MathUtils.clamp(d, -160, 160) * (e.ctrlKey ? 0.009 : 0.0016)))
     }
     const kd = (e: KeyboardEvent) => {
-      if (e.ctrlKey || e.metaKey || e.altKey || (e.target as HTMLElement).closest?.('input,textarea,[role=dialog]')) return
+      if (!this.enabled || e.ctrlKey || e.metaKey || e.altKey || (e.target as HTMLElement).closest?.('input,textarea,[role=dialog]')) return
       const k = e.key.length === 1 ? e.key.toLowerCase() : e.key
       if (k.startsWith('Arrow') && (e.target as HTMLElement).closest?.('button,[role=radiogroup]')) return
       if (k === '+') this.zoom(0.85)

@@ -5,6 +5,19 @@ import { PALETTE } from './palette'
 export const EMPTY = -2
 export const DECK = -1
 
+/** Zusätzliche Werte der Welt „Goldriff“ (alle negativ, damit `house` = Wert ≥ 0 bleibt) */
+export const SAND = -3
+export const LAWN = -4
+export const POOL = -5
+export const DRIVE = -6
+export const HELI = -7
+export const CLUB = -8
+export const ROCK = -9
+export const JETTY = -10
+export const YACHT = -11
+
+export type Mode = 'hafen' | 'goldriff'
+
 export type Change = { x: number; y: number; z: number; from: number; to: number }
 export type CellTuple = [x: number, y: number, z: number, v: number]
 
@@ -26,6 +39,7 @@ export const isValidValue = (v: number) => Number.isInteger(v) && v >= DECK && v
 export class World {
   readonly cells = new Map<number, number>()
   maxLevel = 0
+  mode: Mode = 'hafen'
 
   get(x: number, y: number, z: number): number {
     if (y < 0) return EMPTY
@@ -57,8 +71,9 @@ export class World {
   toTuples(): CellTuple[] {
     return [...this.cells].map(([k, v]) => [...decodeKey(k), v] as CellTuple).sort((a, b) => a[1] - b[1] || a[0] - b[0] || a[2] - b[2])
   }
-  load(tuples: CellTuple[]) {
+  load(tuples: CellTuple[], mode: Mode = 'hafen') {
     this.clear()
+    this.mode = mode
     for (const [x, y, z, v] of tuples) this.set(x, y, z, v)
   }
 }

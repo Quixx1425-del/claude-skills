@@ -16,7 +16,7 @@ export function Photo() {
   const bar = useRef<HTMLDivElement>(null)
   useEffect(() => {
     controls.spin = spin
-    return () => void (controls.spin = false)
+    return () => void (controls.spin = useGame.getState().menu)
   }, [spin])
   useEffect(() => {
     const t = gsap.from(bar.current, { y: 60, autoAlpha: 0, duration: 0.45, ease: 'power3.out' })

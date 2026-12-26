@@ -15,7 +15,8 @@ export const U = {
   uCenter: { value: new Vector2() },
 }
 
-export const env = { hour: 10.5, sunIntensity: 3, hemi: 1.2, hemiSky: new Color(), hemiGround: new Color(), dirty: true }
+export const env = {
+  tropic: false, hour: 10.5, sunIntensity: 3, hemi: 1.2, hemiSky: new Color(), hemiGround: new Color(), dirty: true }
 
 type Key = { t: number; sun: string; si: number; hs: string; hg: string; hi: number; top: string; hor: string; deep: string; shal: string; n: number }
 const KEYS: Key[] = [
@@ -50,6 +51,13 @@ export function setHour(h: number) {
   col(U.uShallow.value, a.shal, b.shal)
   col(env.hemiSky, a.hs, b.hs)
   col(env.hemiGround, a.hg, b.hg)
+  if (env.tropic) {
+    // Goldriff: klareres, helleres Wasser und blauerer Himmel
+    const day = 1 - lerp(a.n, b.n, k)
+    U.uShallow.value.lerp(c1.set('#8ff5e0'), 0.6 * day)
+    U.uDeep.value.lerp(c1.set('#08a6c9'), 0.65 * day)
+    U.uTop.value.lerp(c1.set('#2f9fe6'), 0.45 * day)
+  }
   env.sunIntensity = lerp(a.si, b.si, k)
   env.hemi = lerp(a.hi, b.hi, k) * 1.18
   U.uNight.value = lerp(a.n, b.n, k)

@@ -13,6 +13,7 @@ import { roundWindow } from './facade'
 export interface Extras {
   smokes: V3[]
   beacons: V3[]
+  helis: V3[]
   boats: { x: number; z: number; yaw: number; seed: number }[]
 }
 
@@ -161,10 +162,10 @@ export function houseWalls(b: MeshBuilder, w: World, x: number, y: number, z: nu
 }
 
 /** Dach einer Zelle inkl. Traufe, Giebelwand, Firstziegeln. */
-export function houseRoof(b: MeshBuilder, w: World, x: number, y: number, z: number, extras: Extras) {
+export function houseRoof(b: MeshBuilder, w: World, x: number, y: number, z: number, extras: Extras, custom?: HouseColor) {
   if (!isRoofed(w, x, y, z)) return
   const ci = w.get(x, y, z)
-  const c = PALETTE[ci]
+  const c = custom ?? PALETTE[ci]
   const span = towerSpan(w, x, y, z)
   if (isLighthouse(span)) return lantern(b, w, x, y, z, c, extras)
   const r = houseRadii(w, x, y, z)
@@ -358,7 +359,7 @@ export function houseRoof(b: MeshBuilder, w: World, x: number, y: number, z: num
   })
 
   // Schornstein
-  if (hash(x, z, y, 98) < 0.36) {
+  if (!custom && hash(x, z, y, 98) < 0.36) {
     const u = hash(x, z, y, 99) < 0.5 ? 0.33 : 0.67
     const v = hash(x, z, y, 100) < 0.5 ? 0.33 : 0.67
     const hh = H(field(x + u, z + v))

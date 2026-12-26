@@ -1,6 +1,7 @@
 import gsap from 'gsap'
-import { Eraser, House, PaintRoller, Sprout } from 'lucide-react'
+import { Car, Eraser, Hammer, House, Martini, Mountain, PaintRoller, Ship, Sprout, TreePalm, Umbrella, WavesLadder } from 'lucide-react'
 import { type ReactNode, useEffect, useRef } from 'react'
+import { ITEMS, type Item, VILLAS, type Villa } from '../goldriff/items'
 import { type HouseColor, PALETTE } from '../core/palette'
 import { controls } from '../render/controls'
 import { toLattice } from '../core/grid'
@@ -20,6 +21,8 @@ const TOOLS: { id: Tool; label: string; icon: ReactNode; key: string }[] = [
   { id: 'abriss', label: 'Abreißen', icon: <Eraser size={22} />, key: 'X' },
 ]
 
+const GOLD_TOOLS: typeof TOOLS = [{ id: 'haus', label: 'Bauen', icon: <Hammer size={22} />, key: 'H' }, TOOLS[2]]
+
 /** Miniatur des Hauses: zeigt Wandfarbe, Dach und Bauart auf einen Blick. */
 export function Swatch({ c }: { c: HouseColor }) {
   return (
@@ -30,6 +33,26 @@ export function Swatch({ c }: { c: HouseColor }) {
       {c.style === 'klinker' && <path d="M4 16h20M4 20h20M4 24h20M9 12v4M17 12v4M13 16v4M21 16v4M9 20v4M17 20v4" stroke="#fff5" strokeWidth="0.9" />}
       <path d="M14 2 1.5 12.2Q.8 13.6 2.6 13.6h22.8q1.8 0 1.1-1.4z" fill={c.roof} />
       <path d="M11 29v-5.5a3 3 0 0 1 6 0V29z" fill={c.door} />
+    </svg>
+  )
+}
+
+const Line = ({ d }: { d: string }) => (
+  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d={d} /></svg>
+)
+const ICONS: Record<Item, ReactNode> = {
+  villa: <Line d="M3 20V11h11v9M9 11V5h12v15M2 20h20M12 8h6M17 15v5" />,
+  pool: <WavesLadder size={22} />, garten: <TreePalm size={22} />, allee: <Car size={22} />, club: <Martini size={22} />,
+  heli: <Line d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M9 8v8M15 8v8M9 12h6" />,
+  sand: <Umbrella size={22} />, fels: <Mountain size={22} />,
+  steg: <Line d="M3 9h18M3 13h18M6 9v11M18 9v11M12 9v11" />, yacht: <Ship size={22} />,
+}
+function VillaSwatch({ c }: { c: Villa }) {
+  return (
+    <svg viewBox="0 0 30 28" width="30" height="28" aria-hidden>
+      <path d="M10 4h17v11H10z" fill={c.wall} /><path d="M3 15h22v11H3z" fill={c.wall} />
+      <path d="M8.5 3h20v2.5h-20zM1.5 14h25v2.5h-25z" fill={c.trim} stroke="#17414b33" strokeWidth=".6" />
+      <path d="M13 7.5h11v5H13zM6 18.5h9V26H6z" fill="#4e8297" /><path d="M18 18.5h4V26h-4z" fill={c.accent} />
     </svg>
   )
 }
@@ -45,16 +68,17 @@ export function Radio<T extends string | number>({ label, value, options, onChan
 }
 
 export function Dock() {
-  const { tool, color, creative, symmetry, brush, set, growIsland } = useGame()
+  const { mode, item, villa, tool, color, creative, symmetry, brush, set, growIsland } = useGame()
   const root = useRef<HTMLDivElement>(null)
   const list = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const t = gsap.from(root.current, { y: 90, autoAlpha: 0, duration: 0.7, ease: 'back.out(1.3)', delay: 0.25, clearProps: 'all' })
     return () => void t.revert()
   }, [])
+  const gold = mode === 'goldriff'
   useEffect(() => {
-    list.current?.children[color]?.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' })
-  }, [color])
+    list.current?.children[gold ? villa : color]?.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' })
+  }, [color, villa, gold, item])
   const pick = (i: number) => set({ color: i, ...(tool === 'haus' || tool === 'farbe' ? {} : { tool: 'haus' as Tool }) })
 
   return (
@@ -86,15 +110,36 @@ export function Dock() {
           <Radio<Symmetry> label="Spiegeln" value={symmetry} options={[['aus', 'Ohne'], ['x', '↔'], ['z', '↕'], ['vier', 'Vierfach']]} onChange={(s) => set({ symmetry: s })} />
         </div>
       )}
+      {gold && (tool === 'farbe' || (tool === 'haus' && item === 'villa')) && (
+        <div ref={list} role="radiogroup" aria-label="Villenstil" className="sheet noscroll pointer-events-auto flex max-w-full overflow-x-auto p-1">
+          {VILLAS.map((c, i) => (
+            <button key={c.id} role="radio" aria-checked={i === villa} aria-label={c.name} title={c.name} onClick={() => set({ villa: i })} className={`grid h-[44px] w-[46px] shrink-0 place-items-center rounded-xl transition-transform duration-200 ${i === villa ? 'bg-sea/20 ring-[2.5px] ring-sea ring-inset' : 'hover:-translate-y-0.5'}`}>
+              <VillaSwatch c={c} />
+            </button>
+          ))}
+        </div>
+      )}
       <div className="sheet pointer-events-auto flex max-w-full flex-col items-center gap-1 p-1.5 min-[820px]:flex-row min-[820px]:gap-2">
         <div role="radiogroup" aria-label="Werkzeug" className="flex gap-1">
-          {TOOLS.map((t) => (
+          {(gold ? GOLD_TOOLS : TOOLS).map((t) => (
             <button key={t.id} className="ico !w-[52px]" role="radio" aria-checked={tool === t.id} aria-label={t.label} title={`${t.label} (${t.key})`} onClick={() => set({ tool: t.id })}>
               {t.icon}
             </button>
           ))}
         </div>
         <div className="hidden h-8 w-px bg-ink/15 min-[820px]:block" />
+        {gold ? (
+          <div role="radiogroup" aria-label="Baustück" className="noscroll flex max-w-full overflow-x-auto">
+            {ITEMS.map((t) => {
+              const on = t.id === item && tool === 'haus'
+              return (
+                <button key={t.id} role="radio" aria-checked={on} aria-label={t.name} title={t.hint} onClick={() => set({ item: t.id, tool: 'haus' })} className={`flex h-[52px] w-[64px] shrink-0 min-[820px]:w-[70px] flex-col items-center justify-center rounded-xl transition-colors ${on ? 'bg-sea text-white' : 'hover:bg-tint'}`}>
+                  {ICONS[t.id]}<span className="text-[13px] leading-4 font-medium">{t.name}</span>
+                </button>
+              )
+            })}
+          </div>
+        ) : (
         <div ref={list} role="radiogroup" aria-label="Hausfarbe" className="noscroll flex max-w-full overflow-x-auto">
           {PALETTE.map((c, i) => {
             const on = i === color && (tool === 'haus' || tool === 'farbe')
@@ -105,6 +150,7 @@ export function Dock() {
             )
           })}
         </div>
+        )}
       </div>
     </div>
   )

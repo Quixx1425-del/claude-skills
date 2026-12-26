@@ -2,6 +2,7 @@ import gsap from 'gsap'
 import { Check, CopyPlus, Download, FilePlus2, Trash2, Upload, X } from 'lucide-react'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { type Quality, exportJson, flushSave, useGame } from '../state/useGame'
+import { DISCOVERIES } from '../core/discoveries'
 import { ImportError } from '../state/saves'
 import { DaySlider, clock } from './DaySlider'
 import { Radio } from './Dock'
@@ -68,7 +69,7 @@ function Cities() {
         </p>
         <div className="grid grid-cols-2 gap-2">
           <button className="btn !bg-white" onClick={g.copyCity} disabled={!g.count}><CopyPlus size={18} /> Kopie sichern</button>
-          <button className="btn !bg-white" onClick={g.newCity}><FilePlus2 size={18} /> Neue Stadt</button>
+          <button className="btn !bg-white" onClick={() => g.newCity()}><FilePlus2 size={18} /> {g.mode === 'hafen' ? 'Neue Stadt' : 'Neue Insel'}</button>
           <button
             className="btn !bg-white"
             disabled={!g.count}
@@ -115,7 +116,7 @@ function Cities() {
                 <>
                   <button className="min-w-0 flex-1 rounded-2xl px-3 py-2 text-left" onClick={() => (current ? g.set({ panel: null }) : g.openCity(s.id))} aria-label={`${s.name} ${current ? 'ist geöffnet' : 'laden'}`}>
                     <span className="flex items-center gap-1.5 font-semibold"><span className="truncate">{s.name}</span>{current && <Check size={16} className="shrink-0 text-sea" />}</span>
-                    <span className="text-sm text-soft">{s.count} Bausteine, {when(s.savedAt)}</span>
+                    <span className="text-sm text-soft">{s.world === 'goldriff' ? 'Goldriff' : 'Hafenstadt'}, {s.count} Bausteine, {when(s.savedAt)}</span>
                   </button>
                   <button className="ico shrink-0" aria-label={`${s.name} löschen`} onClick={() => setAsk(s.id)}><Trash2 size={19} /></button>
                 </>
@@ -169,9 +170,11 @@ function Help() {
   const rows = touch
     ? [['Tippen', 'baut ein Haus oder stockt es auf'], ['Lange drücken', 'reißt ab, erst das Haus, dann den Platz'], ['Ein Finger ziehen', 'dreht die Ansicht'], ['Zwei Finger', 'verschieben, zoomen und drehen']]
     : [['Klick', 'baut ein Haus oder stockt es auf'], ['Rechtsklick', 'reißt ab, erst das Haus, dann den Platz'], ['Links ziehen', 'dreht die Ansicht'], ['Rechts ziehen', 'verschiebt die Ansicht'], ['Mausrad', 'zoomt']]
-  const ideas = ['Pflaster neben ein Haus: Es bekommt eine Tür.', 'Pflaster auf ein Dach: Eine Terrasse entsteht, vielleicht mit Treppe.', 'Zwei Plätze mit etwas Wasser dazwischen: Ein Steg wächst.', 'Ein einzelnes Haus, hoch hinaus: Mal sehen, was ab fünf Etagen passiert.', 'Ein umschlossener Platz wird zum Garten.']
+  const gold = useGame((s) => s.mode === 'goldriff')
+  if (gold) for (const r of rows) r[1] = r[1].replace('ein Haus oder stockt es auf', 'das gewählte Stück oder stockt auf').replace('erst das Haus, dann den Platz', 'darunter bleibt Sand')
+  const ideas = gold ? ['Pool auf ein Dach oder einen Fels: Das Wasser fällt über die Kante.', 'Yachten in einer Reihe: Aus dem Sportboot wird eine Megayacht.', 'Fels stapeln, Villa obendrauf: beste Aussicht.', 'Einen Landeplatz bauen und kurz warten.', 'Villen mit Pool, Garten und Auffahrt daneben bringen mehr Ruhm.'] : ['Pflaster neben ein Haus: Es bekommt eine Tür.', 'Pflaster auf ein Dach: Eine Terrasse entsteht, vielleicht mit Treppe.', 'Zwei Plätze mit etwas Wasser dazwischen: Ein Steg wächst.', 'Ein einzelnes Haus, hoch hinaus: Mal sehen, was ab fünf Etagen passiert.', 'Ein umschlossener Platz wird zum Garten.']
   return (
-    <Sheet title="Willkommen in Salzwinkel">
+    <Sheet title={gold ? 'Willkommen auf Goldriff' : 'Willkommen in Salzwinkel'}>
       <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2">
         {rows.map(([a, b]) => (
           <div key={a} className="contents"><dt className="font-bold">{a}</dt><dd className="text-soft">{b}</dd></div>
@@ -181,7 +184,31 @@ function Help() {
         <h3 className="pb-1 font-bold">Zum Ausprobieren</h3>
         <ul className="flex flex-col gap-1.5">{ideas.map((t) => <li key={t}>{t}</li>)}</ul>
       </div>
-      <button className="btn btn-main" onClick={() => { unlockAudio(); set({ panel: null, seenHelp: true }) }}>Losbauen</button>
+      <button className="btn btn-main" onClick={() => { unlockAudio(); set({ panel: null, ...(gold ? { seenGoldriff: true } : { seenHelp: true }) }) }}>Losbauen</button>
+    </Sheet>
+  )
+}
+
+function Finds() {
+  const found = useGame((s) => s.found)
+  return (
+    <Sheet title={`Entdeckungen ${DISCOVERIES.filter((d) => found.includes(d.id)).length} von ${DISCOVERIES.length}`}>
+      {(['hafen', 'goldriff'] as const).map((m) => (
+        <section key={m}>
+          <h3 className="pb-1 font-bold">{m === 'hafen' ? 'Hafenstadt' : 'Goldriff'}</h3>
+          <ul className="flex flex-col gap-1">
+            {DISCOVERIES.filter((d) => d.mode === m).map((d) => {
+              const on = found.includes(d.id)
+              return (
+                <li key={d.id} className={`flex items-center gap-3 rounded-xl px-3 py-2 ${on ? 'bg-tint' : ''}`}>
+                  <span className={`grid size-7 shrink-0 place-items-center rounded-full ${on ? 'bg-sea text-white' : 'border-2 border-dashed border-ink/30'}`}>{on && <Check size={17} />}</span>
+                  <span><span className="block font-semibold">{d.name}<span className="sr-only">{on ? ', entdeckt' : ', noch offen'}</span></span><span className="block text-sm text-soft">{d.hint}</span></span>
+                </li>
+              )
+            })}
+          </ul>
+        </section>
+      ))}
     </Sheet>
   )
 }
@@ -189,10 +216,13 @@ function Help() {
 export function Panels() {
   const panel = useGame((s) => s.panel)
   const set = useGame((s) => s.set)
+  const menu = useGame((s) => s.menu)
+  const mode = useGame((s) => s.mode)
   useEffect(() => {
-    if (useGame.getState().seenHelp) return
-    const t = setTimeout(() => set({ panel: 'hilfe', seenHelp: true }), 1600)
+    const s = useGame.getState()
+    if (menu || (mode === 'goldriff' ? s.seenGoldriff : s.seenHelp)) return
+    const t = setTimeout(() => set({ panel: 'hilfe', ...(mode === 'goldriff' ? { seenGoldriff: true } : { seenHelp: true }) }), 1400)
     return () => clearTimeout(t)
-  }, [set])
-  return panel === 'staedte' ? <Cities /> : panel === 'einstellungen' ? <Settings /> : panel === 'hilfe' ? <Help /> : null
+  }, [set, menu, mode])
+  return panel === 'staedte' ? <Cities /> : panel === 'einstellungen' ? <Settings /> : panel === 'hilfe' ? <Help /> : panel === 'entdeckungen' ? <Finds /> : null
 }

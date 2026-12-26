@@ -2,7 +2,10 @@ import gsap from 'gsap'
 import { useEffect, useRef } from 'react'
 import { PALETTE } from '../core/palette'
 import { Scene, stage } from '../render/Scene'
+import { ITEMS, VILLAS } from '../goldriff/items'
 import { type Tool, useGame } from '../state/useGame'
+import { Fun, isNight } from './Fun'
+import { StartMenu } from './StartMenu'
 import { Dock } from './Dock'
 import { Panels } from './Panels'
 import { Photo } from './Photo'
@@ -14,6 +17,7 @@ function useShortcuts() {
       const g = useGame.getState()
       if ((e.target as HTMLElement).closest?.('input,textarea')) return
       const k = e.key.toLowerCase()
+      if (g.menu) return
       if ((e.ctrlKey || e.metaKey) && k === 'z') {
         e.preventDefault()
         if (e.shiftKey) g.redo()
@@ -29,11 +33,15 @@ function useShortcuts() {
       if (k === 'escape') return g.set(g.panel ? { panel: null } : { photo: false })
       if (g.panel) return
       const tools: Record<string, Tool> = { h: 'haus', p: 'platz', x: 'abriss' }
-      if (tools[k]) g.set({ tool: tools[k] })
+      const gold = g.mode === 'goldriff'
+      if (gold && /^[0-9]$/.test(k)) g.set({ tool: 'haus', item: ITEMS[(Number(k) + 9) % 10].id })
+      else if (k === 'n') g.set({ hour: isNight(g.hour) ? 10.5 : 21, dayCycle: false })
+      else if (gold && k === 'p') return
+      else if (tools[k]) g.set({ tool: tools[k] })
       else if (k === 'f' && g.creative) g.set({ tool: 'farbe' })
       else if (k === 'c') g.set({ photo: !g.photo })
       else if (k === 'r') stage.resetCamera()
-      else if (k === ',' || k === '.') g.set({ color: (g.color + (k === '.' ? 1 : PALETTE.length - 1)) % PALETTE.length })
+      else if (k === ',' || k === '.') g.set(gold ? { villa: (g.villa + (k === '.' ? 1 : VILLAS.length - 1)) % VILLAS.length } : { color: (g.color + (k === '.' ? 1 : PALETTE.length - 1)) % PALETTE.length })
       else if (/^[1-9]$/.test(k)) g.set({ color: Number(k) - 1 })
     }
     addEventListener('keydown', on)
@@ -57,14 +65,18 @@ function Toast() {
 export function App() {
   useShortcuts()
   const photo = useGame((s) => s.photo)
+  const menu = useGame((s) => s.menu)
   return (
     <main className="relative h-full w-full">
       <Scene />
-      {photo ? (
+      {menu ? (
+        <StartMenu />
+      ) : photo ? (
         <Photo />
       ) : (
         <>
           <TopBar />
+          <Fun />
           <Dock />
         </>
       )}

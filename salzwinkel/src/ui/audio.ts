@@ -80,7 +80,7 @@ function puff(freq: number, dur: number, gain: number, q = 0.8) {
 const SCALE = [0, 2, 4, 7, 9]
 const note = (n: number) => 294 * 2 ** ((SCALE[((n % 5) + 5) % 5] + 12 * Math.floor(n / 5)) / 12)
 
-export function play(k: 'place' | 'splash' | 'remove' | 'paint' | 'undo' | 'redo' | 'island' | 'shutter', level = 0) {
+export function play(k: 'place' | 'splash' | 'remove' | 'paint' | 'undo' | 'redo' | 'island' | 'shutter' | 'boom', level = 0) {
   if (!enabled || !ctx || !master) return
   const j = Math.floor(Math.random() * 3)
   if (k === 'place' || k === 'splash') {
@@ -93,6 +93,9 @@ export function play(k: 'place' | 'splash' | 'remove' | 'paint' | 'undo' | 'redo
   } else if (k === 'paint') tone(note(4 + j), 0.3, 0.14, 0, 1.02, 'triangle')
   else if (k === 'undo') tone(note(3), 0.16, 0.12, 0, 0.8, 'triangle')
   else if (k === 'redo') tone(note(2), 0.16, 0.12, 0, 1.25, 'triangle')
-  else if (k === 'shutter') puff(2600, 0.07, 0.5, 2)
+  else if (k === 'boom') {
+    puff(240 + Math.random() * 120, 0.9, 0.55)
+    tone(70, 0.4, 0.3, 0, 0.5)
+  } else if (k === 'shutter') puff(2600, 0.07, 0.5, 2)
   else for (let i = 0; i < 6; i++) tone(note(i), 0.5, 0.12, i * 0.09, 1, 'triangle')
 }

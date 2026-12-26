@@ -17,6 +17,7 @@ vec3 animate(vec3 p){
   } else if(id>13.5&&id<14.5){
     p.xz+=aMat.z*0.16*vec2(sin(uTime*2.6+p.x*1.5+p.y*2.0),cos(uTime*2.1+p.z*1.7));
   }
+  if(kind>2.5){ kind=0.0; vec2 q=aAnim.xz; p.y+=(sin(q.x*0.42+q.y*0.23+uTime*0.7)*0.03+sin(q.x*-0.31+q.y*0.55+uTime*0.9)*0.026)*1.1; vec2 r=p.xz-q; p.y+=dot(r,vec2(sin(uTime*0.6+q.x),cos(uTime*0.5+q.y)))*0.006; }
   float age=uTime-aAnim.w;
   if(uDying>0.5){
     float d=clamp(age/0.26,0.0,1.0);
@@ -113,7 +114,24 @@ void surface(float id, vec2 uv, float fade, inout vec3 col, out float hgt, out f
     float m=smoothstep(0.0,0.07,min(f.x,1.0-f.x))*smoothstep(0.0,0.12,f.y);
     col*=mix(1.0,(0.82+0.36*h21(floor(q)))*mix(0.68,1.0,m),fade); hgt=(1.0-f.y)*0.014*m; rough=0.55;
   } else if(id<14.5){ col*=0.94+0.1*vnoise(vWp.xy*9.0); rough=0.95; }
-  else rough=0.42;
+  else if(id<15.5) rough=0.42;
+  else if(id<16.5){                                  // Sand
+    float r=sin(uv.x*9.0+vnoise(uv*1.6)*7.0+uv.y*3.0)*0.5+0.5;
+    col*=0.93+0.1*n+0.05*r*fade; hgt=r*0.006; rough=1.0;
+    float wet=1.0-smoothstep(0.03,0.2,vWp.y+0.04*sin(uTime*0.8+vWp.x*0.4)); col=mix(col,col*vec3(0.72,0.66,0.56),wet); rough=mix(1.0,0.3,wet);
+  } else if(id<17.5){                                // Poolwasser
+    vec2 q=uv*1.5; float a=vnoise(q+vec2(uTime*0.25,uTime*0.17)),b=vnoise(q-vec2(uTime*0.2,uTime*0.23)+9.0);
+    float web=1.0-smoothstep(0.0,0.07,abs(a-b)); vec2 t=abs(fract(uv*4.0+(a-b)*0.12)-0.5);
+    col*=mix(1.0,0.88+0.12*step(max(t.x,t.y),0.46),fade); col=mix(col,vec3(1.0),web*0.4);
+    vec3 V=normalize(cameraPosition-vWp); col=mix(col,uHorizon,0.45*pow(1.0-abs(V.y),3.0)); rough=0.08;
+    emi=col*uNight*0.75;
+  } else if(id<18.5){                                // Fels
+    float s=vnoise(vec2(uv.x*0.7,uv.y*5.0)); col*=0.78+0.26*s+0.16*vnoise(uv*6.0); hgt=vnoise(uv*7.0)*0.02;
+    float wet=1.0-smoothstep(0.02,0.24,vWp.y); col*=mix(1.0,0.6,wet);
+  } else {                                           // Naturstein, große Platten
+    vec2 f=fract(uv/vec2(0.66,0.66)); float e=min(min(f.x,1.0-f.x),min(f.y,1.0-f.y));
+    col*=mix(1.0,mix(0.8,1.0,smoothstep(0.0,0.03,e))*(0.95+0.08*h21(floor(uv/0.66))),fade)*(0.95+0.08*n); rough=0.4;
+  }
 }`
 
 function patchVertex(s: WebGLProgramParametersWithUniforms) {

@@ -5,6 +5,8 @@ import {
   RedFormat, ShaderMaterial, ShadowMaterial, UnsignedByteType, Vector3, Vector4, WebGLRenderTarget,
 } from 'three'
 import { CELL, WARP_GLSL, WORLD_R, toLattice } from '../core/grid'
+import { JETTY } from '../core/world'
+import { STILT } from '../goldriff/items'
 import { city } from '../state/city'
 import { useGame } from '../state/useGame'
 import { controls } from './controls'
@@ -35,8 +37,9 @@ class Shore {
     this.data.fill(0)
     const reach = 1.7
     const px = (2 * EXT) / RES
-    for (const [x, y, z] of city.world.toTuples()) {
+    for (const [x, y, z, v] of city.world.toTuples()) {
       if (y > 0) break
+      if (v <= JETTY || (city.world.mode === 'goldriff' && v === STILT)) continue
       const c = (v: number) => Math.round((v * CELL + EXT) / px)
       const n = Math.ceil(((reach + 1.1) * CELL) / px)
       const ci = c(x + 0.5)
@@ -199,7 +202,7 @@ export function Water() {
     let raf = 0
     const sig = () => {
       let s = 0
-      for (const k of city.world.cells.keys()) if (k % 32 === 0) s = (s * 31 + k) | 0
+      for (const [k, v] of city.world.cells) if (k % 32 === 0) s = (s * 31 + k + (v <= JETTY ? 1 : 0)) | 0
       return s
     }
     let last = NaN

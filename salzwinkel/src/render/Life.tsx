@@ -14,7 +14,7 @@ import { U } from './env'
 
 const swell = (x: number, z: number, t: number) => Math.sin(x * 0.42 + z * 0.23 + t * 0.7) * 0.03 + Math.sin(x * -0.31 + z * 0.55 + t * 0.9) * 0.026 + Math.sin(x * 0.9 - z * 0.75 + t * 1.35) * 0.012
 
-function geometryFrom(draw: (b: MeshBuilder, f: Frame) => void) {
+export function geometryFrom(draw: (b: MeshBuilder, f: Frame) => void) {
   const b = new MeshBuilder()
   b.begin('x', 0, [0, 0, 0])
   draw(b, new Frame([0, 0, 0]))

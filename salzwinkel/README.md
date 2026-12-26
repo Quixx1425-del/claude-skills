@@ -4,6 +4,11 @@ Ein entspanntes 3D-Bauspiel für den Browser: Mit Klicks wächst eine kleine Haf
 
 Salzwinkel ist ein eigenständiges Spiel mit eigenem Namen, eigener Architektur und eigenen Regeln. Modelle, Muster und Klänge entstehen im Code; es gibt keine Bild-, Modell- oder Audiodateien.
 
+Beim Start wählst du zwischen zwei Welten:
+
+- **Hafenstadt:** Giebelhäuser, Plätze, Stege und Leuchttürme.
+- **Goldriff:** eine Tropeninsel mit Villen, Pools, Gärten, Auffahrten, Strandbars, Landeplätzen, Fels, Stegen und Yachten.
+
 ## Starten
 
 ```bash
@@ -40,11 +45,23 @@ Tasten: `H` Haus, `P` Platz, `X` Abriss, `F` Umfärben (Kreativmodus), `1`–`9`
 - **Freistehende Säulen** werden ab drei Etagen Rundtürme, ab fünf Leuchttürme.
 - **Umschlossene Plätze** werden Gärten, große Plätze bekommen einen Brunnen.
 
+## Goldriff
+
+- **Villen** gleichen Stils verschmelzen; „Wasservilla“ steht auf Stelzen und trägt Reetdach.
+- **Pools** auf Fels oder Dach laufen über freie Kanten als Wasserfall bis auf die nächste Fläche.
+- **Yachten** wachsen in einer geraden Reihe vom Sportboot bis zur Megayacht (fünf Felder).
+- **Landeplätze** werden vom Hubschrauber angeflogen.
+- **Inselruhm** steigt mit jedem Baustück und mit guter Nachbarschaft; ein neuer Rang wird mit Feuerwerk gefeiert.
+- Tasten: `1`–`0` Baustück, `,` `.` Villenstil, `N` Tag und Nacht (in beiden Welten).
+
+**Entdeckungen** (16 über beide Welten) stehen in `core/discoveries.ts` und prüfen dieselben Regeln, nach denen gezeichnet wird.
+
 ## Aufbau
 
 ```
 src/core     Gitter, Zellen, Architektur-Regeln, Zielen, Inselgenerator (ohne React und Three.js)
 src/build    Geometrie: Hülle, Fassaden, Tragwerk, Ausstattung → ein Mesh je 6×6-Abschnitt
+src/goldriff Regeln und Geometrie der Tropeninsel
 src/render   Szene, Shader, Licht, Wasser, Kamera, Tiere, Boote
 src/state    Spielzustand (Zustand), Verlauf, Speicherstände
 src/ui       Oberfläche, Klang
@@ -64,3 +81,5 @@ src/ui       Oberfläche, Klang
 ```
 
 Zellen sind `[x, Etage, z, Wert]`; `-1` ist Pflaster, sonst ein Index in `palette`. Neue Farben in `core/palette.ts` nur anhängen.
+
+Inseln tragen `"version": 2` und `"world": "goldriff"`; dort stehen `-3` bis `-11` für die Baustücke aus `core/world.ts`, Werte ab 0 für einen Villenstil. Dateien der Version 1 bleiben Hafenstädte.
