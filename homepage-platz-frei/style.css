@@ -12,6 +12,7 @@ a{color:inherit;text-underline-offset:.2em;text-decoration-thickness:1px}a:hover
 header{position:fixed;inset:0 0 auto;z-index:9;display:flex;justify-content:space-between;align-items:center;gap:16px;padding:0 var(--g);background:rgb(255 207 31 / .97)}
 header a{display:inline-block;padding:15px 0;text-decoration:none}nav{display:flex;gap:clamp(14px,3vw,36px);font-size:17px}nav a:hover{text-decoration:underline}
 .logo{font-weight:700;font-size:23px;letter-spacing:-.03em}
+.logo span{font-weight:400;font-size:17px;letter-spacing:0;margin-left:14px}
 .wrap{padding:clamp(84px,11vw,170px) var(--g) 0}.lead{font-size:clamp(19px,1.6vw,23px);margin-top:22px;color:var(--soft)}
 
 .story{background:var(--y);display:grid;grid-template-columns:minmax(0,7fr) minmax(0,5fr)}
@@ -58,7 +59,7 @@ details{border-bottom:1px solid var(--line)}summary{cursor:pointer;padding:18px 
 footer{background:var(--ink);color:#b9b9b4;font-size:15px;padding:0 var(--g) 32px}footer p{margin:0;max-width:52em}
 
 @media(max-width:760px){
- body{font-size:17px}nav a:nth-child(1){display:none}
+ body{font-size:17px}nav a:nth-child(1){display:none}header a.logo{padding:8px 0;line-height:1.1}.logo span{display:block;margin:2px 0 0;font-size:14px}
  .story{display:block}.stage{height:56svh;padding-top:58px;background:var(--y);z-index:2}.phone{--h:calc(56svh - 76px)}
  .steps{padding:0 var(--g)}.step{height:115svh}.step:last-child{height:44svh}
  .step>div{top:56svh;height:44svh;justify-content:flex-start;padding:6px 0 0}.step h1{font-size:clamp(31px,9vw,40px)}.step h2{font-size:32px}.step p{font-size:17px;line-height:1.42;margin-bottom:.7em}
