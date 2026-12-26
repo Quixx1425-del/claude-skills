@@ -1,6 +1,6 @@
 # OPUS 5.6 in Bloom
 
-Interaktive 3D-Partikelanimation mit Three.js, React und Vite. 190.000 Partikel formen eine Knospe, blühen auf, lösen sich auf, falten sich zu einem Ring und bilden den Schriftzug „OPUS 5.6“. Eine Schleife dauert 28 Sekunden.
+Interaktive 3D-Partikelanimation mit Three.js, React und Vite. 190.000 Partikel formen eine Knospe, die zur Rose aufblüht, vom Wind davongetragen wird und in den Schriftzug „OPUS 5.6“ übergeht. Eine Schleife dauert 19 Sekunden.
 
 ```bash
 npm install

@@ -238,7 +238,7 @@ export class Stage {
     this.field.visible = (s.pulseAge > 0 && s.pulseAge < 2.4) || (s.sweep > -0.1 && s.sweep < 1.35)
 
     // Slow camera drift plus pointer parallax, and a gentle push-in on the bloom.
-    const push = 0.94 + 0.12 * (1 - ramp(t, 3, 9)) * ramp(t, 0, 2)
+    const push = 0.94 + 0.1 * (1 - ramp(t, 1, 6)) + 0.1 * ramp(t, LOOP - 1.5, LOOP)
     const dist = this.distance * push
     this.camera.position.set(p.x * 0.45 + Math.sin(this.clock * 0.21) * 0.12, p.y * 0.28 + Math.cos(this.clock * 0.17) * 0.08, dist)
     this.camera.lookAt(0, 0, 0)

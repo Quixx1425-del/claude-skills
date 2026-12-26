@@ -39,7 +39,6 @@ uniform vec3 uPointer; // ndc xy, strength
 uniform float uPxPerUnit;
 
 attribute vec4 aSeed, aPetal, aTitle;
-attribute vec2 aRing;
 
 varying vec3 vColor;
 varying vec3 vFill;
@@ -96,34 +95,12 @@ vec3 petalPoint(float u, float v, float az, int l) {
   return vec3(ca * rr - sa * side, hh, sa * rr + ca * side);
 }
 
-// Second form: a ring of twisted, breathing folds.
-vec3 ringPoint(float s, float q) {
-  float a = s * TAU, b = q * TAU;
-  float fold = cos(b * 5. + a * 3. + uClock * .5);
-  float r = .52 + .10 * sin(a * 3. - uClock * .7) + .13 * fold;
-  float R = 1.18 + .08 * sin(a * 2. + uClock * .45);
-  float d = R + r * cos(b);
-  return vec3(d * cos(a), r * sin(b) + .14 * sin(a * 3. + uClock * .6), d * sin(a));
-}
-
 // Cheap divergence-free flow for transitions.
 vec3 flow(vec3 p) {
   return vec3(
     sin(p.y * 1.9 + uClock * .5) + cos(p.z * 1.6 - uClock * .3),
     sin(p.z * 1.7 + uClock * .4) + cos(p.x * 1.8 + uClock * .35),
     sin(p.x * 1.6 - uClock * .45) + cos(p.y * 2.1 + uClock * .25)) * .5;
-}
-
-vec3 dustPoint() {
-  float az = aSeed.x * TAU + uClock * (.03 + .05 * aSeed.w);
-  float r = 1.1 + 4.2 * sqrt(aSeed.y);
-  vec3 p = vec3(cos(az) * r, (aSeed.z + fract(aSeed.w * 7.13) - 1.) * 3., sin(az) * r * .85);
-  return p + flow(p * .6 + aSeed.w * 5.) * .35;
-}
-
-vec3 swirl(vec3 p, float a) {
-  float c = cos(a), s = sin(a);
-  return vec3(c * p.x - s * p.z, p.y, s * p.x + c * p.z);
 }
 
 struct Light { vec3 color; vec3 fill; };
@@ -157,11 +134,10 @@ void hide() {
 
 void main() {
   int layer = int(aPetal.w + .5);
-  vec3 dust = dustPoint();
-  vec3 pos = dust;
+  vec3 pos = vec3(0.);
   vec3 color = vec3(0.);
   vec3 fill = vec3(0.);
-  float loose = 1.;      // 0 = seated in a form, 1 = free spark
+  float loose = 0.;      // 0 = seated in a form, 1 = free spark
   float alpha = 0.;
   float phraseMix = 0.;  // running text on bright edges, density ramp in shade
   float density = .5;
@@ -171,13 +147,10 @@ void main() {
   {
     bool inTitle = aTitle.w > .5;
 
-    float gather = quint((uTime - T_GATHER - 1.9 * fract(aSeed.x * 17.3 + aSeed.z) - .5 * aSeed.w) / 2.5);
-
     // ---- Flower -------------------------------------------------------
     vec3 A = vec3(0.); vec3 colA = vec3(0.), fillA = vec3(0.);
     float whiteA = 0.;
-    float morphAt = 0.;
-    if (uTime < T_MORPH + 4.2) {
+    if (uTime < T_WIND + 4.2) {
       float u = aPetal.x, v = aPetal.y, az = aPetal.z;
       float e = .012;
       float su = u > 0. ? -e : e, sv = v > .5 ? -e : e;
@@ -207,33 +180,10 @@ void main() {
       whiteA = edge;
       p0.y -= .20 * smoothstep(.0, .8, uOpen) + .35 * (1. - smoothstep(0., .8, uOpen));
       A = uRot * (p0 * uScale) + vec3(0., uLift, 0.);
-      morphAt = .85 * (1. - v) + .18 * float(layer);
-    }
-
-    float morph = quint((uTime - T_MORPH - morphAt * .9 - .9 * aSeed.y) / 2.0);
-
-    // ---- Folded ring --------------------------------------------------
-    vec3 B = vec3(0.); vec3 colB = vec3(0.), fillB = vec3(0.);
-    float whiteB = 0.;
-    if (uTime > T_MORPH) {
-      float s = aRing.x, q = aRing.y, e = .003;
-      vec3 p0 = ringPoint(s, q);
-      vec3 n = normalize(uRot * cross(ringPoint(s, q + e) - p0, ringPoint(s + e, q) - p0) + 1e-7);
-      float fold = cos(q * TAU * 5. + s * TAU * 3. + uClock * .5);
-      vec3 tint = mix(PLUM, PINK, smoothstep(-.9, .1, fold));
-      tint = mix(tint, VIOLET, .55 * smoothstep(-.3, 1., sin(s * TAU * 2. + 1.)));
-      tint = mix(tint, BLUSH, .6 * smoothstep(.2, .9, fold));
-      if (n.z < 0.) n = -n;
-      whiteB = smoothstep(.72, .96, fold);
-      float goldBand = smoothstep(-.80, -.97, fold);
-      tint = mix(tint, GOLD, goldBand * .7);
-      Light L = shade(n, view, tint, whiteB * .92, .08 + .92 * smoothstep(-1., .7, fold));
-      colB = L.color; fillB = L.fill;
-      B = uRot * p0 * .86;
     }
 
     // ---- Lettering ----------------------------------------------------
-    float gust = 1.25 * sat((1.9 - B.x) / 3.8) + .55 * aSeed.x;
+    float gust = 1.25 * sat((1.9 - A.x) / 3.8) + .55 * aSeed.x;
     float away = max(0., uTime - T_WIND - gust);
     float forming = 0., leave = 0.;
     vec3 X = vec3(aTitle.xy * uTitleScale, aTitle.z);
@@ -251,31 +201,11 @@ void main() {
     }
 
     // ---- Compose ------------------------------------------------------
-    vec3 start = swirl(dust, (1. - gather) * -.6);
-    float mid = gather * (1. - gather) * 4.;
-    pos = mix(start, A, gather);
-    pos = swirl(pos, mid * .55 * (1. - .5 * gather));
-    pos += flow(pos * 1.2 + aSeed.w) * mid * .28;
-    color = mix(spark * .8, colA, smoothstep(.55, 1., gather));
-    fill = fillA;
+    pos = A;
+    color = colA * smoothstep(0., .3, uTime);
+    fill = fillA * smoothstep(0., .3, uTime);
     phraseMix = whiteA;
-    loose = 1. - smoothstep(.965, .995, gather);
-    alpha = smoothstep(T_GATHER + aSeed.y * 1.6, T_GATHER + aSeed.y * 1.6 + 1.3, uTime);
-    alpha *= mix(step(fract(aSeed.z * 37.7 + aSeed.x), .09), mix(1., .30, step(.5, loose)), smoothstep(.15, .9, gather));
-
-    if (morph > 0.) {
-      float m = morph * (1. - morph) * 4.;
-      vec3 q = mix(A, B, morph);
-      q = swirl(q, m * (.5 + .7 * aSeed.w));
-      q += (flow(q * 1.1 + 3.) * .55 + vec3(0., .35, 0.)) * m * (.35 + aSeed.z);
-      pos = q;
-      color = mix(colA, colB, morph) + spark * m * .22;
-      fill = mix(fillA, fillB, morph);
-      phraseMix = mix(whiteA, whiteB, morph);
-      loose = smoothstep(.02, .10, morph) * (1. - smoothstep(.93, .99, morph));
-      // Part of the form stays lit while it dissolves, the rest dims in flight.
-      alpha = mix(1., .16 + .5 * step(aSeed.x, .16), smoothstep(0., .5, m));
-    }
+    alpha = 1.;
 
     if (away > 0.) {
       float g = away * away;

@@ -76,7 +76,6 @@ export function buildParticles(count) {
   const seed = new Float32Array(count * 4)
   const petal = new Float32Array(count * 4)
   const title = new Float32Array(count * 4)
-  const ring = new Float32Array(count * 2)
   const position = new Float32Array(count * 3)
 
   const petals = []
@@ -106,9 +105,6 @@ export function buildParticles(count) {
     petal[i * 4 + 2] = p.az
     petal[i * 4 + 3] = p.layer
 
-    ring[i * 2] = frac(0.5 + i * R1)
-    ring[i * 2 + 1] = frac(0.5 + i * R2)
-
     const j = pick()
     const x = (glyphs.hits[j * 2] + Math.random() - glyphs.cx) * glyphs.unit
     const y = -(glyphs.hits[j * 2 + 1] + Math.random() - glyphs.cy) * glyphs.unit
@@ -120,7 +116,6 @@ export function buildParticles(count) {
   geometry.setAttribute('aSeed', new THREE.BufferAttribute(seed, 4))
   geometry.setAttribute('aPetal', new THREE.BufferAttribute(petal, 4))
   geometry.setAttribute('aTitle', new THREE.BufferAttribute(title, 4))
-  geometry.setAttribute('aRing', new THREE.BufferAttribute(ring, 2))
   return geometry
 }
 
