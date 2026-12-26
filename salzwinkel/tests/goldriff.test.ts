@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { CHUNK, buildChunk, chunkOf } from '../src/build/chunk'
 import { DISCOVERIES, discoveriesIn } from '../src/core/discoveries'
-import { starterTown } from '../src/core/generator'
+import { starterShops, starterTown } from '../src/core/generator'
 import { type CellTuple, CLUB, DRIVE, EMPTY, HELI, LAWN, POOL, ROCK, SAND, World, YACHT } from '../src/core/world'
-import { ITEMS, STILT, VILLAS, bareIsland, fameOf, planAtoll, planClear, planItem, spillAt, starterResort, yachtAt } from '../src/goldriff/items'
+import { ITEMS, STILT, VILLAS, bareIsland, fameOf, planAtoll, planClear, planItem, spillAt, starterResort, starterResortShops, yachtAt } from '../src/goldriff/items'
 import { City } from '../src/state/city'
 import { ImportError, parseFile, toFile } from '../src/state/saves'
 
@@ -63,12 +63,13 @@ describe('Goldriff: Regeln', () => {
     has('heli', [[0, 0, 0, 1], [0, 1, 0, HELI]])
     has('wasservilla', [[0, 0, 0, STILT]])
     has('anwesen', [[0, 0, 0, 1], [1, 0, 0, POOL], [-1, 0, 0, LAWN], [0, 0, 1, DRIVE]])
+    { const w = new World(); w.load(starterResort(), 'goldriff', { shops: starterResortShops() }); expect(discoveriesIn(w).map((d) => d.id)).toContain('boutiquen') }
     has('milliarden', [[20, 0, 20, CLUB], ...Array.from({ length: 160 }, (_, i) => [i % 16, 0, Math.floor(i / 16), 1] as CellTuple)])
     const hafen = new Set<string>()
     for (const c of [starterTown(), Array.from({ length: 6 }, (_, y) => [0, y, 0, 0] as CellTuple), [[0, 0, 0, 0], [0, 1, 0, 0], [1, 1, 0, 0], [2, 1, 0, 0], [2, 0, 0, 0]] as CellTuple[], [[0, 0, 0, 0], [0, 1, 0, 0], [1, 0, 0, -1], [1, 1, 0, 0]] as CellTuple[], [[0, 0, 0, -1], [2, 0, 0, -1]] as CellTuple[],
       Array.from({ length: 9 }, (_, i) => [i % 3, 0, Math.floor(i / 3), i === 4 ? -1 : 0] as CellTuple), Array.from({ length: 25 }, (_, i) => [i % 5, 0, Math.floor(i / 5), -1] as CellTuple)]) {
       const w = new World()
-      w.load(c)
+      w.load(c, 'hafen', { shops: starterShops() })
       for (const d of discoveriesIn(w)) hafen.add(d.id)
     }
     expect([...hafen].sort()).toEqual(DISCOVERIES.filter((d) => d.mode === 'hafen').map((d) => d.id).sort())

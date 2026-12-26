@@ -1,10 +1,11 @@
 import gsap from 'gsap'
-import { Car, Eraser, Hammer, House, Martini, Mountain, PaintRoller, Ship, Sprout, TreePalm, Umbrella, WavesLadder } from 'lucide-react'
+import { Armchair, Car, Croissant, Coffee, Flower2, BookOpen, Shirt, Apple, IceCreamCone, Blocks, Store, Eraser, Hammer, House, Martini, Mountain, PaintRoller, Ship, Sprout, TreePalm, Umbrella, WavesLadder } from 'lucide-react'
 import { type ReactNode, useEffect, useRef } from 'react'
 import { ITEMS, type Item, VILLAS, type Villa } from '../goldriff/items'
 import { type HouseColor, PALETTE } from '../core/palette'
 import { controls } from '../render/controls'
 import { toLattice } from '../core/grid'
+import { SHOPS } from '../core/shops'
 import { city } from '../state/city'
 import { type Symmetry, type Tool, useGame } from '../state/useGame'
 
@@ -18,10 +19,12 @@ const Paving = () => (
 const TOOLS: { id: Tool; label: string; icon: ReactNode; key: string }[] = [
   { id: 'haus', label: 'Haus bauen', icon: <House size={22} />, key: 'H' },
   { id: 'platz', label: 'Platz oder Terrasse pflastern', icon: <Paving />, key: 'P' },
+  { id: 'laden', label: 'Laden eröffnen', icon: <Store size={22} />, key: 'L' },
+  { id: 'innen', label: 'Haus einrichten', icon: <Armchair size={22} />, key: 'I' },
   { id: 'abriss', label: 'Abreißen', icon: <Eraser size={22} />, key: 'X' },
 ]
 
-const GOLD_TOOLS: typeof TOOLS = [{ id: 'haus', label: 'Bauen', icon: <Hammer size={22} />, key: 'H' }, TOOLS[2]]
+const GOLD_TOOLS: typeof TOOLS = [{ id: 'haus', label: 'Bauen', icon: <Hammer size={22} />, key: 'H' }, ...TOOLS.slice(2)]
 
 /** Miniatur des Hauses: zeigt Wandfarbe, Dach und Bauart auf einen Blick. */
 export function Swatch({ c }: { c: HouseColor }) {
@@ -57,6 +60,9 @@ function VillaSwatch({ c }: { c: Villa }) {
   )
 }
 
+const SHOP_ICONS: Record<string, ReactNode> = { baeckerei: <Croissant size={17} />, cafe: <Coffee size={17} />, blumen: <Flower2 size={17} />, buecher: <BookOpen size={17} />, mode: <Shirt size={17} />, obst: <Apple size={17} />, eis: <IceCreamCone size={17} />, spielzeug: <Blocks size={17} /> }
+const SHORT: Record<string, string> = { blumen: 'Blumen', buecher: 'Bücher', spielzeug: 'Spielzeug' }
+
 export function Radio<T extends string | number>({ label, value, options, onChange }: { label: string; value: T; options: [T, string][]; onChange: (v: T) => void }) {
   return (
     <div role="radiogroup" aria-label={label} className="seg text-sm">
@@ -68,7 +74,7 @@ export function Radio<T extends string | number>({ label, value, options, onChan
 }
 
 export function Dock() {
-  const { mode, item, villa, tool, color, creative, symmetry, brush, set, growIsland } = useGame()
+  const { mode, item, villa, shop, tool, color, creative, symmetry, brush, set, growIsland } = useGame()
   const root = useRef<HTMLDivElement>(null)
   const list = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -79,7 +85,7 @@ export function Dock() {
   useEffect(() => {
     list.current?.children[gold ? villa : color]?.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' })
   }, [color, villa, gold, item])
-  const pick = (i: number) => set({ color: i, ...(tool === 'haus' || tool === 'farbe' ? {} : { tool: 'haus' as Tool }) })
+  const pick = (i: number) => set({ color: i, ...(tool === 'haus' || tool === 'farbe' || tool === 'laden' ? {} : { tool: 'haus' as Tool }) })
 
   return (
     <div ref={root} className="pointer-events-none absolute inset-x-0 bottom-0 z-20 flex flex-col items-center gap-2 p-3 pb-4">
@@ -110,7 +116,18 @@ export function Dock() {
           <Radio<Symmetry> label="Spiegeln" value={symmetry} options={[['aus', 'Ohne'], ['x', '↔'], ['z', '↕'], ['vier', 'Vierfach']]} onChange={(s) => set({ symmetry: s })} />
         </div>
       )}
-      {gold && (tool === 'farbe' || (tool === 'haus' && item === 'villa')) && (
+      {tool === 'laden' && (
+        <div role="radiogroup" aria-label="Ladenart" className="sheet noscroll pointer-events-auto flex max-w-full overflow-x-auto p-1">
+          {SHOPS.map((s) => (
+            <button key={s.id} role="radio" aria-checked={s.id === shop} aria-label={s.name} title={s.name} onClick={() => set({ shop: s.id })} className={`flex h-[58px] w-[84px] shrink-0 flex-col items-center justify-center gap-0.5 rounded-xl transition-colors ${s.id === shop ? 'bg-sea/20 ring-[2.5px] ring-sea ring-inset' : 'hover:bg-tint'}`}>
+              <span className="grid size-7 place-items-center rounded-full" style={{ background: s.color, color: s.accent }}>{SHOP_ICONS[s.id]}</span>
+              <span className="w-full truncate px-1 text-center text-[13px] leading-4 font-medium">{SHORT[s.id] ?? s.name}</span>
+            </button>
+          ))}
+        </div>
+      )}
+      {tool === 'innen' && <div className="sheet pointer-events-none px-4 py-2 font-medium">Tippe auf ein Haus oder einen Laden</div>}
+      {gold && (tool === 'farbe' || tool === 'laden' || (tool === 'haus' && item === 'villa')) && (
         <div ref={list} role="radiogroup" aria-label="Villenstil" className="sheet noscroll pointer-events-auto flex max-w-full overflow-x-auto p-1">
           {VILLAS.map((c, i) => (
             <button key={c.id} role="radio" aria-checked={i === villa} aria-label={c.name} title={c.name} onClick={() => set({ villa: i })} className={`grid h-[44px] w-[46px] shrink-0 place-items-center rounded-xl transition-transform duration-200 ${i === villa ? 'bg-sea/20 ring-[2.5px] ring-sea ring-inset' : 'hover:-translate-y-0.5'}`}>
@@ -142,7 +159,7 @@ export function Dock() {
         ) : (
         <div ref={list} role="radiogroup" aria-label="Hausfarbe" className="noscroll flex max-w-full overflow-x-auto">
           {PALETTE.map((c, i) => {
-            const on = i === color && (tool === 'haus' || tool === 'farbe')
+            const on = i === color && (tool === 'haus' || tool === 'farbe' || tool === 'laden')
             return (
               <button key={c.id} role="radio" aria-checked={on} aria-label={c.name} title={c.name} onClick={() => pick(i)} className={`grid h-[46px] w-[41px] shrink-0 place-items-center rounded-xl transition-transform duration-200 ${on ? 'scale-105 bg-sea/20 ring-[2.5px] ring-sea ring-inset' : 'opacity-90 hover:-translate-y-0.5 hover:opacity-100'}`}>
                 <Swatch c={c} />

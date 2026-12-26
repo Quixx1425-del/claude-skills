@@ -3,6 +3,8 @@ import { hash } from '../core/hash'
 import { type HouseColor, PALETTE } from '../core/palette'
 import { facadeAt, houseRadii } from '../core/rules'
 import type { World } from '../core/world'
+import { shopAt, shopDoor } from '../core/shops'
+import { storefront } from './store'
 import { ANIM, type Frame, M, type MeshBuilder } from './MeshBuilder'
 import { cellEdge } from './shape'
 
@@ -159,6 +161,9 @@ export function facades(b: MeshBuilder, w: World, x: number, y: number, z: numbe
     const half = e.len * 0.34
     b.begin(`f|${x},${y},${z}|${d}|${ci}|${kind}`, ANIM.POP, f.p(0, 0.6, 0), 0.16 + h(104) * 0.12)
     switch (kind) {
+      case 'laden':
+        storefront(b, f, shopAt(w, x, y, z)!, `${x},${y},${z}|${d}|${ci}`, Math.min(0.78, e.len * 0.42), shopDoor(w, x, y, z) === d, w.deck(x + DX[d], y, z + DZ[d]))
+        break
       case 'door':
         door(b, f, c, h(105), y === 0)
         break

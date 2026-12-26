@@ -1,15 +1,17 @@
 import { create } from 'zustand'
-import { planIsland, starterTown } from '../core/generator'
+import { planIsland, starterShops, starterTown } from '../core/generator'
 import type { Cell, Hit } from '../core/picking'
 import { type Discovery, discoveriesIn } from '../core/discoveries'
-import { type Item, ITEMS, RANKS, VILLAS, bareIsland, fameOf, planAtoll, planClear, planItem, starterResort } from '../goldriff/items'
-import { type CellTuple, type Change, DECK, EMPTY, type Mode, cellKey, isValidCell, planPaint, planPlace, planRemove } from '../core/world'
+import { type Item, ITEMS, RANKS, VILLAS, bareIsland, fameOf, planAtoll, planClear, planItem, STILT, starterResort, starterResortShops } from '../goldriff/items'
+import { type CellTuple, type Change, DECK, type Details, EMPTY, type Mode, cellKey, isValidCell, planPaint, planPlace, planRemove, withDetails } from '../core/world'
+import { furnish, itemsIn, roomAt, stocked } from '../core/rooms'
+import { reachable, shopOf } from '../core/shops'
 import { PALETTE } from '../core/palette'
 import { play, setSound } from '../ui/audio'
 import { city } from './city'
 import { Saves, type SlotInfo, newId, parseFile, toFile } from './saves'
 
-export type Tool = 'haus' | 'platz' | 'abriss' | 'farbe'
+export type Tool = 'haus' | 'platz' | 'abriss' | 'farbe' | 'innen' | 'laden'
 export type Quality = 'auto' | 'hoch' | 'mittel' | 'niedrig'
 export type Level = 'hoch' | 'mittel' | 'niedrig'
 export type Symmetry = 'aus' | 'x' | 'z' | 'vier'
@@ -34,6 +36,10 @@ interface State extends Settings {
   mode: Mode
   item: Item
   villa: number
+  /** Ladenart des Werkzeugs „Laden“ */
+  shop: string
+  /** geöffneter Raum */
+  room: { x: number; y: number; z: number } | null
   found: string[]
   fame: ReturnType<typeof fameOf>
   level: Level
@@ -50,7 +56,7 @@ interface State extends Settings {
   panel: Panel
   photo: boolean
   toast: { text: string; id: number } | null
-  set: (p: Partial<Pick<State, 'menu' | 'item' | 'villa' | 'tool' | 'symmetry' | 'brush' | 'panel' | 'photo' | 'level' | 'color' | 'hour' | 'dayCycle' | 'quality' | 'sound' | 'creative' | 'seenHelp' | 'seenGoldriff'>>) => void
+  set: (p: Partial<Pick<State, 'menu' | 'item' | 'villa' | 'shop' | 'room' | 'tool' | 'symmetry' | 'brush' | 'panel' | 'photo' | 'level' | 'color' | 'hour' | 'dayCycle' | 'quality' | 'sound' | 'creative' | 'seenHelp' | 'seenGoldriff'>>) => void
   say: (text: string) => void
   undo: () => void
   redo: () => void
@@ -85,6 +91,8 @@ export const useGame = create<State>()((set, get) => {
     mode: 'hafen',
     item: 'villa',
     villa: 0,
+    shop: 'baeckerei',
+    room: null,
     found: loadFound(),
     fame: { points: 0, rank: 0, next: RANKS[1].at, progress: 0 },
     level: levelFor(initial.quality),
@@ -124,7 +132,7 @@ export const useGame = create<State>()((set, get) => {
     redo: () => city.redo() && play('redo'),
     newCity: (mode = get().mode) => {
       flushSave()
-      set({ ...fresh(freeName(mode === 'hafen' ? 'Neue Stadt' : 'Neue Insel')), panel: null, menu: false, mode, tool: 'haus' })
+      set({ ...fresh(freeName(mode === 'hafen' ? 'Neue Stadt' : 'Neue Insel')), panel: null, menu: false, mode, tool: 'haus', room: null })
       city.load(mode === 'hafen' ? [] : bareIsland(), mode)
       rememberCurrent()
     },
@@ -145,14 +153,14 @@ export const useGame = create<State>()((set, get) => {
         return false
       }
       set({ cityId: id, cityName: f.name, panel: null, menu: false, mode: f.world, tool: 'haus' })
-      city.load(f.cells, f.world)
+      city.load(f.cells, f.world, f)
       rememberCurrent()
       return true
     },
     copyCity: () => {
       flushSave()
       const name = freeName(get().cityName.replace(/ \(\d+\)$/, ''))
-      const ok = saves.save(newId(), name, city.world.toTuples(), get().mode)
+      const ok = saves.save(newId(), name, city.world.toTuples(), get().mode, city.world.details())
       set({ slots: saves.list() })
       get().say(ok ? `Kopie „${name}“ gesichert` : 'Der Speicher ist voll. Bitte exportieren oder alte Städte löschen.')
     },
@@ -179,7 +187,7 @@ export const useGame = create<State>()((set, get) => {
       const f = parseFile(text)
       flushSave()
       set({ ...fresh(freeName(f.name)), panel: null, menu: false, mode: f.world, tool: 'haus' })
-      city.load(f.cells, f.world)
+      city.load(f.cells, f.world, f)
       scheduleSave()
       flushSave()
       get().say(`„${get().cityName}“ importiert`)
@@ -220,7 +228,8 @@ function openLast(mode: Mode) {
   const start: CellTuple[] = ok ? f.cells : mode === 'goldriff' ? starterResort() : last ? [] : starterTown()
   const name = ok ? f.name : mode === 'goldriff' ? 'Goldriff' : 'Salzwinkel'
   useGame.setState({ mode, cityId: ok ? last : newId(), cityName: ok ? name : freeName(name) })
-  city.load(start, mode)
+  const extra: Partial<Details> | undefined = ok ? f : mode === 'goldriff' ? stocked(start, mode, starterResortShops()) : last ? undefined : stocked(start, mode, starterShops())
+  city.load(start, mode, extra)
   saves.store.set('welt', mode)
 }
 function scheduleSave() {
@@ -234,7 +243,7 @@ export function flushSave() {
   if (!pending) return
   pending = false
   const { cityId, cityName } = useGame.getState()
-  const ok = saves.save(cityId, cityName, city.world.toTuples(), city.world.mode) && rememberCurrent()
+  const ok = saves.save(cityId, cityName, city.world.toTuples(), city.world.mode, city.world.details()) && rememberCurrent()
   useGame.setState({ slots: saves.list(), saveState: !saves.store.persistent ? 'fluechtig' : ok ? 'gespeichert' : 'fehler' })
 }
 
@@ -279,10 +288,10 @@ export function boot() {
   openLast(saves.store.get('welt') === 'goldriff' ? 'goldriff' : 'hafen')
 }
 
-export const exportJson = () => JSON.stringify(toFile(useGame.getState().cityName, city.world.toTuples(), city.world.mode))
+export const exportJson = () => JSON.stringify(toFile(useGame.getState().cityName, city.world.toTuples(), city.world.mode, city.world.details()))
 
 // ───────────── Bauen ─────────────
-export interface Aim { cells: Cell[]; mode: 'bauen' | 'abriss' | 'farbe'; ok: boolean; why?: string }
+export interface Aim { cells: Cell[]; mode: 'bauen' | 'abriss' | 'farbe' | 'innen' | 'laden'; ok: boolean; why?: string }
 
 /** Farbe eines Zellwerts, z. B. für Staub und Vorschau */
 export const tint = (v: number) => (city.world.mode === 'goldriff' ? (v >= 0 ? VILLAS[v].wall : '#fff2cf') : PALETTE[Math.max(0, v)].wall)
@@ -291,6 +300,7 @@ export const tint = (v: number) => (city.world.mode === 'goldriff' ? (v >= 0 ? V
 export function aimAt(hit: Hit | null, erase = false): Aim | null {
   if (!hit) return null
   const { tool, brush, symmetry } = useGame.getState()
+  if (!erase && (tool === 'innen' || tool === 'laden')) return tool === 'innen' ? aimRoom(hit) : aimShop(hit)
   const mode = erase || tool === 'abriss' ? 'abriss' : tool === 'farbe' ? 'farbe' : 'bauen'
   const base = mode === 'bauen' ? hit.place : hit.block
   if (!base) return null
@@ -321,6 +331,58 @@ export function aimAt(hit: Hit | null, erase = false): Aim | null {
   return { cells, mode, ok: cells.length > 0, why }
 }
 
+export const houseName = (v: number) => (city.world.mode === 'goldriff' ? VILLAS[v] : PALETTE[v])?.name ?? 'Haus'
+
+function aimRoom(hit: Hit): Aim {
+  const b = hit.block
+  const r = b && roomAt(city.world, b.x, b.y, b.z)
+  if (!r) return { cells: [], mode: 'innen', ok: false, why: 'Tippe auf ein Haus, um es einzurichten.' }
+  return { cells: r.cells.map((c) => ({ ...c, y: r.y })), mode: 'innen', ok: true }
+}
+function aimShop(hit: Hit): Aim {
+  const w = city.world
+  const b = hit.block
+  const no = (why: string): Aim => ({ cells: [], mode: 'laden', ok: false, why })
+  if (b && w.house(b.x, b.y, b.z)) return w.mode === 'goldriff' && w.get(b.x, b.y, b.z) === STILT ? no('Eine Wasservilla kann kein Laden werden.') : { cells: [b], mode: 'laden', ok: true }
+  const p = hit.place
+  if (!p) return no('Hier ist kein Platz für einen Laden.')
+  const plan = shopHouse(p)
+  return plan.changes.length ? { cells: [p], mode: 'laden', ok: true } : no(plan.why ?? 'Hier ist kein Platz für einen Laden.')
+}
+function shopHouse({ x, y, z }: Cell): { changes: Change[]; why?: string } {
+  const { color, villa } = useGame.getState()
+  return city.world.mode === 'goldriff' ? planItem(city.world, 'villa', villa === STILT ? 0 : villa, x, y, z) : { changes: planPlace(city.world, x, y, z, color) }
+}
+/** Laden eröffnen, wechseln oder schließen. Ein neuer Laden ist sofort eingerichtet. */
+function runShop(c: Cell): Change[] {
+  const w = city.world
+  const { shop, say } = useGame.getState()
+  const { x, y, z } = c
+  const k = cellKey(x, y, z)
+  const house = w.house(x, y, z) ? [] : shopHouse(c).changes
+  const old = w.shops.get(k)
+  const next = old === shop ? undefined : shop
+  w.apply(house)
+  const v = w.get(x, y, z)
+  const changes: Change[] = [...house, { x, y, z, from: v, to: v, meta: { layer: 'shop', a: old, b: next } }]
+  if (w.rooms.has(k)) changes.push({ x, y, z, from: v, to: v, meta: { layer: 'room', a: w.rooms.get(k) } })
+  w.apply(changes.slice(house.length))
+  const room = next ? roomAt(w, x, y, z) : null
+  // Grenzt schon ein eingerichteter Laden gleicher Art an, wächst dessen Raum einfach mit
+  if (room && !itemsIn(w, room).length) {
+    const f = furnish(w, room, x * 31 + z * 7 + y)
+    w.apply(f)
+    changes.push(...f)
+  }
+  w.apply([...changes].reverse(), true)
+  city.commit(changes)
+  play(next ? 'place' : 'remove', y)
+  if (!next) say('Der Laden ist wieder ein Wohnhaus.')
+  else if (!reachable(w, x, y, z)) say(w.mode === 'goldriff' ? 'Eröffnet! Leg Sand oder eine Allee davor, dann kommt Kundschaft.' : 'Eröffnet! Pflastere davor einen Platz, dann kommt Kundschaft.')
+  else say(`${shopOf(next)!.name} eröffnet`)
+  return changes.filter((q) => q.meta?.layer !== 'room').slice(-1)
+}
+
 const repaint = (from: number, to: number, x: number, y: number, z: number): Change[] => (from >= 0 && from !== to ? [{ x, y, z, from, to }] : [])
 export const itemValue = (i: Item) => ITEMS.find((k) => k.id === i)!.value
 
@@ -330,6 +392,13 @@ export function act(hit: Hit | null, erase = false): Change[] {
     if (aim?.why) useGame.getState().say(aim.why)
     return []
   }
+  if (aim.mode === 'innen') {
+    const c = hit!.block!
+    useGame.setState({ room: { x: c.x, y: c.y, z: c.z } })
+    play('paint')
+    return []
+  }
+  if (aim.mode === 'laden') return runShop(aim.cells[0])
   const { tool, color, item, villa } = useGame.getState()
   const w = city.world
   const changes: Change[] = []
@@ -344,7 +413,7 @@ export function act(hit: Hit | null, erase = false): Change[] {
   } else changes.push(...aim.cells.flatMap(({ x, y, z }) =>
     aim.mode === 'abriss' ? planRemove(w, x, y, z) : aim.mode === 'farbe' ? planPaint(w, x, y, z, color) : planPlace(w, x, y, z, tool === 'platz' ? DECK : color),
   ))
-  if (!city.commit(changes)) return []
+  if (!city.commit(withDetails(w, changes))) return []
   const y = changes[0].y
   play(aim.mode === 'abriss' ? 'remove' : aim.mode === 'farbe' ? 'paint' : y === 0 && changes[0].from === EMPTY ? 'splash' : 'place', y)
   return changes

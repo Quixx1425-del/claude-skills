@@ -7,6 +7,8 @@ import { DX, DZ, FLOOR, SEABED, floorY, toWorld } from '../core/grid'
 import { hash } from '../core/hash'
 import type { HouseColor } from '../core/palette'
 import { CORNER_R, type Radii, landingBelow } from '../core/rules'
+import { isOpenFront, shopAt, shopDoor } from '../core/shops'
+import { storefront } from '../build/store'
 import { CLUB, DRIVE, EMPTY, HELI, JETTY, LAWN, POOL, ROCK, SAND, type World, YACHT } from '../core/world'
 import { STILT, VILLAS, isLand, isSurface, spillAt, yachtAt } from './items'
 
@@ -199,8 +201,9 @@ function villa(b: MeshBuilder, w: World, x: number, y: number, z: number, extras
     const h = (s: number) => hash(x * 4 + d, z, y, s)
     const next = w.get(nx, y, nz)
     const buried = next === ROCK
-    const glass = !buried && h(231) < (next === POOL || next === EMPTY ? 0.8 : 0.55)
-    b.begin(`vw|${x},${y},${z}|${d}|${v}|${glass ? 1 : 0}`, ANIM.GROW, mid)
+    const shop = buried ? undefined : shopAt(w, x, y, z)
+    const glass = !buried && !shop && h(231) < (next === POOL || next === EMPTY ? 0.8 : 0.55)
+    b.begin(`vw|${x},${y},${z}|${d}|${v}|${glass ? 1 : 0}${shop ? 's' : ''}`, ANIM.GROW, mid)
     b.use(glass ? '#4e8297' : c.wall, glass ? M.GLASS : mat, h(232))
     const rows = [y0, y0 + 0.4, y1 - 0.4, y1]
     const base = b.nv
@@ -229,7 +232,8 @@ function villa(b: MeshBuilder, w: World, x: number, y: number, z: number, extras
         b.use('#d8b46a', M.METAL)
         b.box(f, 0.08, 0.62, 0.05, 0.025, 0.36, 0.03)
       }
-    } else if (!buried) {
+    } else if (shop) storefront(b, f, shop, `${x},${y},${z}|${d}|${v}`, 0.8, shopDoor(w, x, y, z) === d, isOpenFront(w, x, y, z, d))
+    else if (!buried) {
       if (next === DRIVE || h(233) < 0.3) {
         // Portal
         b.use(c.accent, M.PLANKS)

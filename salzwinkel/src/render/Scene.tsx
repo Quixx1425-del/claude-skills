@@ -13,6 +13,7 @@ import { CityMesh, cityCentre, cityStats } from './City'
 import { Cursor, aimState } from './Cursor'
 import { Beacons, Boats, Bursts, Gulls, Smoke, burst } from './Life'
 import { Dolphins, Fireworks, Helicopter } from './Fun'
+import { People, peopleStats } from './People'
 import { Lights, Sky } from './Sky'
 import { NO_REFLECT, Water } from './Water'
 import { controls } from './controls'
@@ -44,7 +45,7 @@ function Input() {
     let last: [number, number] | null = null
     const run = (x: number, y: number, erase: boolean) => {
       unlockAudio()
-      if (useGame.getState().photo || useGame.getState().menu) return
+      if (useGame.getState().photo || useGame.getState().menu || useGame.getState().room) return
       const c = act(hitAt(x, y), erase)
       if (c.length) burst(c, tint)
       if (last) aimState.hit = hitAt(...last)
@@ -109,14 +110,15 @@ function WorldMood() {
   const mode = useGame((s) => s.mode)
   const menu = useGame((s) => s.menu)
   const id = useGame((s) => s.cityId)
+  const room = useGame((s) => !!s.room)
   useEffect(() => {
     env.tropic = mode === 'goldriff'
     setHour(env.hour)
   }, [mode])
   useEffect(() => {
     controls.spin = menu
-    controls.enabled = !menu
-  }, [menu])
+    controls.enabled = !menu && !room
+  }, [menu, room])
   const first = useRef(true)
   useEffect(() => {
     if (first.current) first.current = false
@@ -170,6 +172,7 @@ function Effects() {
 
 export function Scene() {
   const level = useGame((s) => s.level)
+  const paused = useGame((s) => !!s.room)
   const auto = useGame((s) => s.quality === 'auto')
   const max = level === 'hoch' ? 2 : level === 'mittel' ? 1.75 : 1.25
   const [scale, setScale] = useState(1)
@@ -178,16 +181,17 @@ export function Scene() {
   return (
     <Canvas
       shadows="percentage"
+      frameloop={paused ? 'never' : 'always'}
       dpr={dpr}
       gl={{ antialias: true, powerPreference: 'high-performance', toneMapping: NeutralToneMapping, toneMappingExposure: 1 }}
       camera={{ fov: 32, near: 0.5, far: 1800, position: [20, 18, 24] }}
       onCreated={({ gl }) => {
         stage.resetCamera(false)
-        if (import.meta.env.DEV || location.hash === '#debug') Object.assign(window, { __spiel: { gl, city, controls, useGame, stats: cityStats, U, stage } })
+        if (import.meta.env.DEV || location.hash === '#debug') Object.assign(window, { __spiel: { gl, city, controls, useGame, stats: cityStats, people: peopleStats, U, stage } })
       }}
       aria-label="Spielfeld: Klicken baut, Ziehen dreht die Ansicht"
     >
-      {auto && (
+      {auto && !paused && (
         <PerformanceMonitor
           bounds={() => [38, 57]}
           flipflops={4}
@@ -207,6 +211,7 @@ export function Scene() {
       <Boats />
       <Gulls />
       <Smoke />
+      <People />
       <Beacons />
       <Bursts />
       <Fireworks />

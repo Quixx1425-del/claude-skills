@@ -18,7 +18,15 @@ export const YACHT = -11
 
 export type Mode = 'hafen' | 'goldriff'
 
-export type Change = { x: number; y: number; z: number; from: number; to: number }
+/** Möbelstück: Kennung, Rasterplatz in der Zelle (Viertelmeter), Drehung, Farbe */
+export type Placed = [id: string, fx: number, fz: number, rot: number, col: number]
+export interface RoomCell { wall: number; floor: number; items: Placed[] }
+/** Laden oder Einrichtung einer Zelle; der Zellwert bleibt dabei unverändert. */
+export type Meta = { layer: 'shop'; a?: string; b?: string } | { layer: 'room'; a?: RoomCell; b?: RoomCell }
+export type Change = { x: number; y: number; z: number; from: number; to: number; meta?: Meta }
+export type ShopTuple = [x: number, y: number, z: number, id: string]
+export type RoomTuple = [x: number, y: number, z: number, wall: number, floor: number, items: Placed[]]
+export interface Details { shops: ShopTuple[]; rooms: RoomTuple[] }
 export type CellTuple = [x: number, y: number, z: number, v: number]
 
 const OFF = 128
@@ -38,6 +46,8 @@ export const isValidValue = (v: number) => Number.isInteger(v) && v >= DECK && v
 /** Reiner Datenspeicher der Stadt, ohne React und ohne Three.js. */
 export class World {
   readonly cells = new Map<number, number>()
+  readonly shops = new Map<number, string>()
+  readonly rooms = new Map<number, RoomCell>()
   maxLevel = 0
   mode: Mode = 'hafen'
 
@@ -62,19 +72,39 @@ export class World {
     }
   }
   apply(changes: Change[], reverse = false) {
-    for (const c of changes) this.set(c.x, c.y, c.z, reverse ? c.from : c.to)
+    for (const c of changes) {
+      if (!c.meta) {
+        this.set(c.x, c.y, c.z, reverse ? c.from : c.to)
+        continue
+      }
+      const v = reverse ? c.meta.a : c.meta.b
+      const m = (c.meta.layer === 'shop' ? this.shops : this.rooms) as Map<number, unknown>
+      if (v === undefined) m.delete(cellKey(c.x, c.y, c.z))
+      else m.set(cellKey(c.x, c.y, c.z), v)
+    }
   }
   clear() {
     this.cells.clear()
+    this.shops.clear()
+    this.rooms.clear()
     this.maxLevel = 0
   }
   toTuples(): CellTuple[] {
     return [...this.cells].map(([k, v]) => [...decodeKey(k), v] as CellTuple).sort((a, b) => a[1] - b[1] || a[0] - b[0] || a[2] - b[2])
   }
-  load(tuples: CellTuple[], mode: Mode = 'hafen') {
+  details(): Details {
+    const at = (k: number) => decodeKey(k)
+    return {
+      shops: [...this.shops].map(([k, v]) => [...at(k), v]),
+      rooms: [...this.rooms].map(([k, r]) => [...at(k), r.wall, r.floor, r.items]),
+    }
+  }
+  load(tuples: CellTuple[], mode: Mode = 'hafen', details?: Partial<Details>) {
     this.clear()
     this.mode = mode
     for (const [x, y, z, v] of tuples) this.set(x, y, z, v)
+    for (const [x, y, z, id] of details?.shops ?? []) this.shops.set(cellKey(x, y, z), id)
+    for (const [x, y, z, wall, floor, items] of details?.rooms ?? []) this.rooms.set(cellKey(x, y, z), { wall, floor, items })
   }
 }
 
@@ -96,6 +126,19 @@ export function planRemove(w: World, x: number, y: number, z: number): Change[] 
 export function planPaint(w: World, x: number, y: number, z: number, v: number): Change[] {
   const from = w.get(x, y, z)
   return from >= 0 && from !== v && v >= 0 ? [{ x, y, z, from, to: v }] : []
+}
+
+/** Wird ein Haus abgerissen, verschwinden auch sein Laden und seine Einrichtung. */
+export function withDetails(w: World, changes: Change[]): Change[] {
+  const extra: Change[] = []
+  for (const c of changes) {
+    if (c.meta || c.from < 0 || c.to >= 0) continue
+    const k = cellKey(c.x, c.y, c.z)
+    const at = { x: c.x, y: c.y, z: c.z, from: c.to, to: c.to }
+    if (w.shops.has(k)) extra.push({ ...at, meta: { layer: 'shop', a: w.shops.get(k) } })
+    if (w.rooms.has(k)) extra.push({ ...at, meta: { layer: 'room', a: w.rooms.get(k) } })
+  }
+  return [...changes, ...extra]
 }
 
 /** Zusammenhängendes Gebäude gleicher Farbe (für die Anzeige und Tests). */

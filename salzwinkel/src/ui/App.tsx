@@ -6,6 +6,7 @@ import { ITEMS, VILLAS } from '../goldriff/items'
 import { type Tool, useGame } from '../state/useGame'
 import { Fun, isNight } from './Fun'
 import { StartMenu } from './StartMenu'
+import RoomView from '../room/RoomView'
 import { Dock } from './Dock'
 import { Panels } from './Panels'
 import { Photo } from './Photo'
@@ -17,7 +18,7 @@ function useShortcuts() {
       const g = useGame.getState()
       if ((e.target as HTMLElement).closest?.('input,textarea')) return
       const k = e.key.toLowerCase()
-      if (g.menu) return
+      if (g.menu || g.room) return
       if ((e.ctrlKey || e.metaKey) && k === 'z') {
         e.preventDefault()
         if (e.shiftKey) g.redo()
@@ -32,7 +33,7 @@ function useShortcuts() {
       if (e.ctrlKey || e.metaKey || e.altKey) return
       if (k === 'escape') return g.set(g.panel ? { panel: null } : { photo: false })
       if (g.panel) return
-      const tools: Record<string, Tool> = { h: 'haus', p: 'platz', x: 'abriss' }
+      const tools: Record<string, Tool> = { h: 'haus', p: 'platz', x: 'abriss', i: 'innen', l: 'laden' }
       const gold = g.mode === 'goldriff'
       if (gold && /^[0-9]$/.test(k)) g.set({ tool: 'haus', item: ITEMS[(Number(k) + 9) % 10].id })
       else if (k === 'n') g.set({ hour: isNight(g.hour) ? 10.5 : 21, dayCycle: false })
@@ -66,10 +67,13 @@ export function App() {
   useShortcuts()
   const photo = useGame((s) => s.photo)
   const menu = useGame((s) => s.menu)
+  const room = useGame((s) => !!s.room)
   return (
     <main className="relative h-full w-full">
       <Scene />
-      {menu ? (
+      {room ? (
+        <RoomView />
+      ) : menu ? (
         <StartMenu />
       ) : photo ? (
         <Photo />

@@ -52,7 +52,7 @@ function extract(d: MeshData, gone: Feature[], now: number): MeshData {
 
 class CityRenderer {
   readonly group = new Group()
-  private chunks = new Map<string, Chunk>()
+  readonly chunks = new Map<string, Chunk>()
   private births = new Map<string, number>()
   private queue = new Set<string>()
   private dead: { mesh: Mesh; until: number }[] = []
@@ -143,6 +143,9 @@ class CityRenderer {
     cityStats.chunks = this.chunks.size
     extras.version++
   }
+  get busy() {
+    return this.queue.size > 0
+  }
   tick() {
     const now = U.uTime.value
     this.dead = this.dead.filter((d) => {
@@ -161,8 +164,13 @@ class CityRenderer {
   }
 }
 
+/** Zugriff auf die fertige Geometrie, damit Passanten um Möbel, Bäume und Autos herumgehen */
+export const cityChunks: { get: () => Map<string, { data: MeshData }>; busy: () => boolean } = { get: () => new Map(), busy: () => true }
+
 export function CityMesh() {
   const r = useMemo(() => new CityRenderer(), [])
+  cityChunks.get = () => r.chunks
+  cityChunks.busy = () => r.busy
   const gl = useThree((s) => s.gl)
   useEffect(() => {
     const all = () => {
@@ -172,8 +180,10 @@ export function CityMesh() {
     all()
     const off = city.listen((e) => {
       if (e.type === 'reset') return all()
-      for (const c of e.changes) r.mark(c.x, c.z)
-      r.flush(0, [...new Set(e.changes.map((c) => chunkKey(chunkOf(c.x), chunkOf(c.z))))].slice(0, 6))
+      const seen = e.changes.filter((c) => c.meta?.layer !== 'room')
+      if (!seen.length) return
+      for (const c of seen) r.mark(c.x, c.z)
+      r.flush(0, [...new Set(seen.map((c) => chunkKey(chunkOf(c.x), chunkOf(c.z))))].slice(0, 6))
     })
     return () => {
       off()

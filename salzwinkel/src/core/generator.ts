@@ -1,7 +1,7 @@
 import { DX, DZ } from './grid'
 import { rng } from './hash'
 import { PALETTE } from './palette'
-import { type CellTuple, type Change, DECK, EMPTY, type World, isValidCell } from './world'
+import { type CellTuple, type Change, DECK, EMPTY, type World, isValidCell, type ShopTuple } from './world'
 
 /** Lässt um (cx,cz) eine neue kleine Insel wachsen und gibt nur Änderungen auf freiem Wasser zurück. */
 export function planIsland(w: World, cx: number, cz: number, seed: number, size = 26): Change[] {
@@ -46,6 +46,8 @@ export function planIsland(w: World, cx: number, cz: number, seed: number, size 
 }
 
 /** Handgebaute Startstadt, die alle Bauregeln einmal zeigt. */
+/** Läden der Startstadt rund um den Marktplatz */
+export const starterShops = (): ShopTuple[] => [[-1, 0, -2, 'baeckerei'], [-1, 0, -3, 'baeckerei'], [1, 0, -2, 'cafe'], [1, 0, -3, 'cafe'], [-3, 0, 0, 'blumen'], [-3, 0, 1, 'blumen'], [2, 0, 0, 'buecher'], [2, 0, 2, 'eis'], [3, 0, 2, 'eis'], [-1, 0, 3, 'mode']]
 export function starterTown(): CellTuple[] {
   const t: CellTuple[] = []
   const col = (x: number, z: number, h: number, c: number, terrace = false) => {

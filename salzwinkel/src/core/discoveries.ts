@@ -1,5 +1,7 @@
 import { type Mode, type World, POOL, ROCK, YACHT, HELI, CLUB, DRIVE, LAWN } from './world'
 import { STILT, fameOf, spillAt, yachtAt } from '../goldriff/items'
+import { cellKey, decodeKey } from './world'
+import { reachable } from './shops'
 import { bridgeFrom, isLighthouse, plazaAt, stairAt, supportAt, towerSpan } from './rules'
 
 type Cell = [x: number, y: number, z: number, v: number]
@@ -15,6 +17,7 @@ export const DISCOVERIES: Discovery[] = [
   { id: 'arkade', mode: 'hafen', name: 'Im Trockenen', hint: 'Ein Haus auf Säulen über dem Pflaster', test: (w, [x, y, z]) => supportAt(w, x, y, z).kind === 'arcade' },
   { id: 'turm', mode: 'hafen', name: 'Rund gebaut', hint: 'Ein Rundturm mit Fahne', test: (w, [x, y, z]) => !!towerSpan(w, x, y, z) },
   { id: 'leuchtturm', mode: 'hafen', name: 'Leuchtfeuer', hint: 'Ein Turm, der nachts leuchtet', test: (w, [x, y, z]) => isLighthouse(towerSpan(w, x, y, z)) },
+  { id: 'laden', mode: 'hafen', name: 'Eröffnung', hint: 'Ein Laden, der an einem Platz liegt', test: (w, [x, y, z]) => w.shops.has(cellKey(x, y, z)) && reachable(w, x, y, z) },
   { id: 'wasserfall', mode: 'goldriff', name: 'Überlauf', hint: 'Ein Pool, der über die Kante fällt', test: (w, [x, y, z, v]) => v === POOL && [0, 1, 2, 3].some((d) => spillAt(w, x, y, z, d) !== null) },
   { id: 'dachpool', mode: 'goldriff', name: 'Baden mit Aussicht', hint: 'Ein Pool auf dem Dach einer Villa', test: (w, [x, y, z, v]) => v === POOL && w.house(x, y - 1, z) },
   { id: 'hangvilla', mode: 'goldriff', name: 'Hanglage', hint: 'Eine Villa oben auf dem Fels', test: (w, [x, y, z, v]) => v >= 0 && w.get(x, y - 1, z) === ROCK },
@@ -26,6 +29,7 @@ export const DISCOVERIES: Discovery[] = [
     const n = [w.get(x + 1, y, z), w.get(x - 1, y, z), w.get(x, y, z + 1), w.get(x, y, z - 1)]
     return [POOL, LAWN, DRIVE].every((k) => n.includes(k))
   } },
+  { id: 'boutiquen', mode: 'goldriff', name: 'Einkaufsmeile', hint: 'Drei verschiedene Läden, zu denen man laufen kann', test: (w, [x, y, z]) => w.shops.has(cellKey(x, y, z)) && new Set([...w.shops].filter(([k]) => reachable(w, ...decodeKey(k))).map(([, s]) => s)).size >= 3 },
   { id: 'milliarden', mode: 'goldriff', name: 'Milliardärsbucht', hint: '1800 Ruhm und mindestens eine Strandbar', test: (w, [, , , v]) => v === CLUB && fameOf(w).points >= 1800 },
 ]
 export function discoveriesIn(w: World): Discovery[] {

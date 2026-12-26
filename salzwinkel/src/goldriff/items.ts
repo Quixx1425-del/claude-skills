@@ -1,7 +1,7 @@
 /** Goldriff: Bausteine, Platzierungsregeln und Ruhm der Tropeninsel. Reine Logik ohne Three.js. */
 import { DX, DZ } from '../core/grid'
 import { hash, rng } from '../core/hash'
-import { type CellTuple, type Change, CLUB, DRIVE, EMPTY, HELI, JETTY, LAWN, POOL, ROCK, SAND, type World, YACHT, isValidCell } from '../core/world'
+import { type CellTuple, type Change, CLUB, DRIVE, EMPTY, HELI, JETTY, LAWN, POOL, ROCK, SAND, type World, YACHT, isValidCell, type ShopTuple } from '../core/world'
 
 export type Item = 'villa' | 'pool' | 'garten' | 'allee' | 'club' | 'heli' | 'sand' | 'fels' | 'steg' | 'yacht'
 export const ITEMS: { id: Item; name: string; hint: string; value: number; fame: number }[] = [
@@ -160,6 +160,7 @@ export function bareIsland(): CellTuple[] {
   t.push([-1, 1, -3, ROCK])
   return t
 }
+export const starterResortShops = (): ShopTuple[] => [[-1, 0, 1, 'mode'], [0, 0, 1, 'mode'], [-4, 0, 1, 'cafe'], [-5, 0, 1, 'cafe'], [3, 0, 1, 'eis'], [4, 0, 1, 'eis'], [3, 0, -2, 'obst'], [3, 0, -3, 'obst']]
 export function starterResort(): CellTuple[] {
   return rows([
     // Land

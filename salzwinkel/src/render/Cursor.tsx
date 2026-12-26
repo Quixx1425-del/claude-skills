@@ -6,6 +6,7 @@ import type { Hit } from '../core/picking'
 import { CORNER_R, type Radii } from '../core/rules'
 import { cellEdge } from '../build/shape'
 import { aimAt, itemValue, tint, useGame } from '../state/useGame'
+import { shopOf } from '../core/shops'
 import { city } from '../state/city'
 import { NO_REFLECT } from './Water'
 import { U } from './env'
@@ -43,14 +44,14 @@ export function Cursor() {
   const st = useMemo(() => ({ alpha: 0, sig: '' }), [])
 
   useFrame((_, dt) => {
-    const { photo, menu, tool, color, brush, symmetry, mode, item, villa } = useGame.getState()
-    const aim = photo || menu ? null : aimAt(aimState.hit, aimState.erase)
+    const { photo, menu, tool, color, brush, symmetry, mode, item, villa, shop, room } = useGame.getState()
+    const aim = photo || menu || room ? null : aimAt(aimState.hit, aimState.erase)
     const show = !!aim?.ok
     st.alpha += ((show ? 1 : 0) - st.alpha) * (1 - Math.exp(-dt * 16))
     group.visible = st.alpha > 0.01
     const w = aimState.hit
     const cur = U.uCursor.value
-    const onWater = w && !photo && !menu && tool !== 'farbe' && tool !== 'abriss' ? 1 : 0
+    const onWater = w && !photo && !menu && tool !== 'farbe' && tool !== 'abriss' && tool !== 'innen' && tool !== 'laden' ? 1 : 0
     cur.z += (onWater - cur.z) * (1 - Math.exp(-dt * 9))
     if (w) {
       cur.x += (w.point[0] - cur.x) * (1 - Math.exp(-dt * 18))
@@ -60,10 +61,10 @@ export function Cursor() {
     lineMat.opacity = st.alpha * 0.95
     bodyMat.opacity = st.alpha * (0.13 + pulse * 0.07)
     if (!aim?.ok) return
-    const sig = aim.mode + tool + color + mode + item + villa + brush + symmetry + aim.cells.map((c) => `${c.x},${c.y},${c.z}`).join('|')
+    const sig = aim.mode + tool + color + mode + item + villa + shop + brush + symmetry + aim.cells.map((c) => `${c.x},${c.y},${c.z}`).join('|')
     if (sig === st.sig) return
     st.sig = sig
-    col.set(aim.mode === 'abriss' ? '#ff5a4a' : mode === 'goldriff' ? (item === 'villa' ? tint(villa) : '#fff2cf') : tool === 'platz' ? '#fff2cf' : tint(color))
+    col.set(aim.mode === 'abriss' ? '#ff5a4a' : aim.mode === 'innen' ? '#ffd27a' : aim.mode === 'laden' ? shopOf(shop)!.color : mode === 'goldriff' ? (item === 'villa' ? tint(villa) : '#fff2cf') : tool === 'platz' ? '#fff2cf' : tint(color))
     bodyMat.color.copy(col)
     lineMat.color.set(aim.mode === 'abriss' ? '#ff5a4a' : '#ffffff')
 
@@ -76,7 +77,7 @@ export function Cursor() {
       return i
     }
     for (const c of aim.cells.slice(0, MAX)) {
-      const deck = aim.mode === 'bauen' ? (mode === 'goldriff' ? itemValue(item) < 0 && item !== 'fels' : tool === 'platz') : city.world.get(c.x, c.y, c.z) < 0
+      const deck = aim.mode === 'bauen' ? (mode === 'goldriff' ? itemValue(item) < 0 && item !== 'fels' : tool === 'platz') : aim.mode !== 'laden' && city.world.get(c.x, c.y, c.z) < 0
       const y0 = floorY(c.y) + 0.045
       const y1 = deck ? y0 + 0.22 : y0 + FLOOR
       const grow = aim.mode === 'bauen' ? 0.02 : 0.09

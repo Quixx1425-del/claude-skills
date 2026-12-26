@@ -32,7 +32,7 @@ npm run dev
 | Verschieben | rechts ziehen | zwei Finger |
 | Zoomen | Mausrad | zwei Finger spreizen |
 
-Tasten: `H` Haus, `P` Platz, `X` Abriss, `F` Umfärben (Kreativmodus), `1`–`9` und `,` `.` Farbe, `Strg+Z` / `Strg+Y`, `R` Kamera, `C` Foto, `WASD` und `Q` `E` Kamera.
+Tasten: `H` Haus, `L` Laden, `I` Einrichten, `P` Platz, `X` Abriss, `F` Umfärben (Kreativmodus), `1`–`9` und `,` `.` Farbe, `Strg+Z` / `Strg+Y`, `R` Kamera, `C` Foto, `WASD` und `Q` `E` Kamera.
 
 ## Was die Stadt von selbst macht
 
@@ -54,7 +54,13 @@ Tasten: `H` Haus, `P` Platz, `X` Abriss, `F` Umfärben (Kreativmodus), `1`–`9`
 - **Inselruhm** steigt mit jedem Baustück und mit guter Nachbarschaft; ein neuer Rang wird mit Feuerwerk gefeiert.
 - Tasten: `1`–`0` Baustück, `,` `.` Villenstil, `N` Tag und Nacht (in beiden Welten).
 
-**Entdeckungen** (16 über beide Welten) stehen in `core/discoveries.ts` und prüfen dieselben Regeln, nach denen gezeichnet wird.
+## Läden, Menschen, Räume
+
+- **Laden eröffnen** (`L`): Haus antippen macht daraus einen von acht Läden, nochmal antippen schließt ihn. Auf freiem Feld entsteht gleich ein Haus dazu. Die Front bekommt Schaufenster, Schild und Markise, innen steht eine passende Einrichtung.
+- **Einrichten** (`I`): Haus oder Laden antippen öffnet den Raum. Zusammenhängende Felder derselben Farbe auf einer Etage sind ein Raum, 4 m je Feld. Es gibt 50 Möbel, 8 Wände und 6 Böden. Tippen setzt oder wählt, Ziehen verschiebt, `R` dreht, `Entf` löscht, „Einrichten lassen“ schlägt etwas vor.
+- **Menschen** wohnen in den Häusern, laufen um Bäume, Bänke und Autos herum, über Stege und Treppen, und kaufen in Läden ein, die an begehbarem Boden liegen. Nachts sind es weniger. Im Laden sieht man die Kundschaft stöbern und zahlen.
+
+**Entdeckungen** (18 über beide Welten) stehen in `core/discoveries.ts` und prüfen dieselben Regeln, nach denen gezeichnet wird.
 
 ## Aufbau
 
@@ -62,6 +68,8 @@ Tasten: `H` Haus, `P` Platz, `X` Abriss, `F` Umfärben (Kreativmodus), `1`–`9`
 src/core     Gitter, Zellen, Architektur-Regeln, Zielen, Inselgenerator (ohne React und Three.js)
 src/build    Geometrie: Hülle, Fassaden, Tragwerk, Ausstattung → ein Mesh je 6×6-Abschnitt
 src/goldriff Regeln und Geometrie der Tropeninsel
+src/people   Figuren: Distanzfunktionen → Netz, Gelenke im Vertex-Shader
+src/room     Raumansicht: Möbelmodelle, Tapeten, Bewohner und Kundschaft
 src/render   Szene, Shader, Licht, Wasser, Kamera, Tiere, Boote
 src/state    Spielzustand (Zustand), Verlauf, Speicherstände
 src/ui       Oberfläche, Klang
@@ -83,3 +91,5 @@ src/ui       Oberfläche, Klang
 Zellen sind `[x, Etage, z, Wert]`; `-1` ist Pflaster, sonst ein Index in `palette`. Neue Farben in `core/palette.ts` nur anhängen.
 
 Inseln tragen `"version": 2` und `"world": "goldriff"`; dort stehen `-3` bis `-11` für die Baustücke aus `core/world.ts`, Werte ab 0 für einen Villenstil. Dateien der Version 1 bleiben Hafenstädte.
+
+Optional kommen `shops` (`[x, Etage, z, Ladenart]`) und `rooms` (`[x, Etage, z, Wand, Boden, Möbel]`, ein Möbel ist `[id, x, z, Drehung, Farbe]` im 25-cm-Raster) dazu. Unbekannte Möbel oder Läden werden beim Laden übergangen.

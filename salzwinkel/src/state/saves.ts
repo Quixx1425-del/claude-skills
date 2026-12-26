@@ -1,5 +1,7 @@
-import { type CellTuple, type Mode, YACHT, SAND, cellKey, isValidCell, isValidValue } from '../core/world'
+import { type CellTuple, type Details, type Mode, type Placed, type RoomTuple, type ShopTuple, YACHT, SAND, cellKey, isValidCell, isValidValue } from '../core/world'
 import { PALETTE } from '../core/palette'
+import { FLOORS, WALLS, furniture } from '../core/furniture'
+import { shopOf } from '../core/shops'
 import { VILLAS } from '../goldriff/items'
 
 export const FORMAT = 'salzwinkel-stadt'
@@ -18,12 +20,16 @@ export interface CityFile {
   palette: string[]
   /** [x, Etage, z, Wert]; Wert -1 = Pflaster, sonst Index in `palette` */
   cells: CellTuple[]
+  /** [x, Etage, z, Ladenart]; fehlt in älteren Dateien */
+  shops?: ShopTuple[]
+  /** [x, Etage, z, Wand, Boden, Möbel] */
+  rooms?: RoomTuple[]
 }
 
 export interface SlotInfo { id: string; name: string; savedAt: string; count: number; world?: Mode }
 
-export function toFile(name: string, cells: CellTuple[], world: Mode = 'hafen'): CityFile {
-  return { format: FORMAT, version: world === 'hafen' ? 1 : VERSION, name, world, savedAt: new Date().toISOString(), palette: idsOf(world), cells }
+export function toFile(name: string, cells: CellTuple[], world: Mode = 'hafen', details?: Details): CityFile {
+  return { format: FORMAT, version: world === 'hafen' ? 1 : VERSION, name, world, savedAt: new Date().toISOString(), palette: idsOf(world), cells, ...(details?.shops.length ? { shops: details.shops } : {}), ...(details?.rooms.length ? { rooms: details.rooms } : {}) }
 }
 
 export class ImportError extends Error {}
@@ -57,7 +63,29 @@ export function parseFile(text: string): CityFile {
     seen.add(k)
     cells.push([x, y, z, mapped])
   }
-  return { format: FORMAT, version: f.version, world, name: String(f.name ?? 'Unbenannt').slice(0, 40), savedAt: String(f.savedAt ?? new Date().toISOString()), palette: ids, cells }
+  const houses = new Set(cells.filter((c) => c[3] >= 0).map((c) => cellKey(c[0], c[1], c[2])))
+  const { shops, rooms } = parseDetails(f, houses)
+  return { shops, rooms, format: FORMAT, version: f.version, world, name: String(f.name ?? 'Unbenannt').slice(0, 40), savedAt: String(f.savedAt ?? new Date().toISOString()), palette: ids, cells }
+}
+
+/** Läden und Möbel: Unbekanntes wird übergangen, damit die Stadt trotzdem öffnet. */
+function parseDetails(f: Partial<CityFile>, houses: Set<number>): Details {
+  const ok = (c: unknown): c is [number, number, number, ...unknown[]] => Array.isArray(c) && isValidCell(c[0], c[1], c[2]) && houses.has(cellKey(c[0], c[1], c[2]))
+  const int = (v: unknown, n: number) => (Number.isInteger(v) && (v as number) >= 0 && (v as number) < n ? (v as number) : 0)
+  const shops: ShopTuple[] = []
+  for (const c of Array.isArray(f.shops) ? (f.shops as unknown[]) : []) if (ok(c) && typeof c[3] === 'string' && shopOf(c[3])) shops.push([c[0], c[1], c[2], c[3]])
+  const rooms: RoomTuple[] = []
+  for (const c of Array.isArray(f.rooms) ? (f.rooms as unknown[]) : []) {
+    if (!ok(c) || !Array.isArray(c[5])) continue
+    const items: Placed[] = []
+    for (const p of (c[5] as unknown[]).slice(0, 120)) {
+      if (!Array.isArray(p) || typeof p[0] !== 'string') continue
+      const def = furniture(p[0])
+      if (def && [p[1], p[2]].every((v) => Number.isInteger(v) && v >= 0 && v <= 16)) items.push([p[0], p[1], p[2], int(p[3], 4), int(p[4], def.colors.length)])
+    }
+    rooms.push([c[0], c[1], c[2], int(c[3], WALLS.length), int(c[4], FLOORS.length), items])
+  }
+  return { shops, rooms }
 }
 
 /** localStorage kann fehlen (privater Modus, eingebettete Seite) – dann bleibt alles im Arbeitsspeicher. */
@@ -96,8 +124,8 @@ export class Saves {
       return []
     }
   }
-  save(id: string, name: string, cells: CellTuple[], world: Mode = 'hafen'): boolean {
-    const file = toFile(name, cells, world)
+  save(id: string, name: string, cells: CellTuple[], world: Mode = 'hafen', details?: Details): boolean {
+    const file = toFile(name, cells, world, details)
     if (!this.store.set(`stadt:${id}`, JSON.stringify(file))) return false
     const rest = this.list().filter((s) => s.id !== id)
     return this.store.set('index', JSON.stringify([{ id, name, savedAt: file.savedAt, count: cells.length, world }, ...rest]))

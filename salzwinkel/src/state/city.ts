@@ -1,4 +1,4 @@
-import { type CellTuple, type Change, type Mode, World } from '../core/world'
+import { type CellTuple, type Change, type Details, type Mode, World } from '../core/world'
 
 /** Die laufende Stadt mit Verlauf. Lebt bewusst außerhalb von React; der Renderer hört auf `listen`. */
 export type CityEvent = { type: 'change'; changes: Change[] } | { type: 'reset' }
@@ -21,6 +21,11 @@ export class City {
   }
   get canRedo() {
     return this.redoStack.length > 0
+  }
+  /** Nächster Schritt betrifft nur Einrichtung (für Rückgängig im Raum) */
+  isRoomStep(redo = false) {
+    const c = (redo ? this.redoStack : this.undoStack).at(-1)
+    return !!c?.length && c.every((k) => k.meta?.layer === 'room')
   }
   commit(changes: Change[]) {
     if (!changes.length) return false
@@ -51,8 +56,8 @@ export class City {
     this.emit({ type: 'change', changes: c })
     return c
   }
-  load(cells: CellTuple[], mode: Mode = this.world.mode) {
-    this.world.load(cells, mode)
+  load(cells: CellTuple[], mode: Mode = this.world.mode, details?: Partial<Details>) {
+    this.world.load(cells, mode, details)
     this.undoStack = []
     this.redoStack = []
     this.emit({ type: 'reset' })

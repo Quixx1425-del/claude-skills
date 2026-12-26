@@ -173,6 +173,7 @@ function Help() {
   const gold = useGame((s) => s.mode === 'goldriff')
   if (gold) for (const r of rows) r[1] = r[1].replace('ein Haus oder stockt es auf', 'das gewählte Stück oder stockt auf').replace('erst das Haus, dann den Platz', 'darunter bleibt Sand')
   const ideas = gold ? ['Pool auf ein Dach oder einen Fels: Das Wasser fällt über die Kante.', 'Yachten in einer Reihe: Aus dem Sportboot wird eine Megayacht.', 'Fels stapeln, Villa obendrauf: beste Aussicht.', 'Einen Landeplatz bauen und kurz warten.', 'Villen mit Pool, Garten und Auffahrt daneben bringen mehr Ruhm.'] : ['Pflaster neben ein Haus: Es bekommt eine Tür.', 'Pflaster auf ein Dach: Eine Terrasse entsteht, vielleicht mit Treppe.', 'Zwei Plätze mit etwas Wasser dazwischen: Ein Steg wächst.', 'Ein einzelnes Haus, hoch hinaus: Mal sehen, was ab fünf Etagen passiert.', 'Ein umschlossener Platz wird zum Garten.']
+  ideas.unshift('Sessel-Werkzeug wählen und ein Haus antippen: Drinnen stellst du Möbel auf.', 'Einen Laden an begehbarem Boden eröffnen: Bald kommt Kundschaft.')
   return (
     <Sheet title={gold ? 'Willkommen auf Goldriff' : 'Willkommen in Salzwinkel'}>
       <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2">

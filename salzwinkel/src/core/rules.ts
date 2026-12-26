@@ -5,7 +5,7 @@
  */
 import { DX, DZ, inWorld } from './grid'
 import { hash } from './hash'
-import { EMPTY, ROCK, type World } from './world'
+import { EMPTY, ROCK, type World, cellKey } from './world'
 
 export const REACH = 6
 
@@ -205,7 +205,7 @@ function winsDoor(w: World, x: number, y: number, z: number, d: number, faces: t
   return { wins, anyDeck }
 }
 
-export type Facade = 'none' | 'blank' | 'door' | 'waterdoor' | 'shop' | 'window' | 'double' | 'arched' | 'balcony' | 'bay' | 'slit'
+export type Facade = 'none' | 'blank' | 'door' | 'waterdoor' | 'shop' | 'laden' | 'window' | 'double' | 'arched' | 'balcony' | 'bay' | 'slit'
 
 export function facadeAt(w: World, x: number, y: number, z: number, d: number): Facade {
   const nx = x + DX[d]
@@ -218,11 +218,13 @@ export function facadeAt(w: World, x: number, y: number, z: number, d: number): 
   if (w.deck(nx, y, nz)) {
     const stair = stairAt(w, nx, y, nz)
     if (stair) return 'blank'
+    if (w.shops.has(cellKey(x, y, z))) return 'laden'
     if (winsDoor(w, x, y, z, d, facesDeck).wins) return 'door'
     if (span) return h < 0.6 ? 'slit' : 'blank'
     if (y === 0 && h < 0.3 && openDecks(w, nx, y, nz) >= 2) return 'shop'
     return h < 0.68 ? 'window' : h < 0.93 ? 'double' : 'blank'
   }
+  if (w.shops.has(cellKey(x, y, z)) && !w.filled(nx, y, nz)) return 'laden'
   if (y === 0) {
     const r = winsDoor(w, x, y, z, d, facesAir)
     if (r.wins && !r.anyDeck) return 'waterdoor'
