@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>El Silbón in 3D</title>
+<meta name="claude:search" content="Interaktive 3D-Comicfigur von El Silbón, dem Pfeifer aus der Legende der Llanos in Venezuela und Kolumbien. Man dreht die Figur, lässt sie laufen, pfeifen oder Knochen zählen und startet einen Story-Modus im Hochformat. Nächtliche Savanne mit großem Mond, Tuschelinien und Rasterpunkten. Auch: The Whistler, Gruselfigur, Horror-Cartoon.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bangers&family=Barlow+Semi+Condensed:wght@500;700&display=swap">
+<style>
+:root{color-scheme:dark;--ink:#0a0714;--moon:#ffe9b0;--straw:#ffd23f;--red:#e8402a;--night:#141a44}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:var(--night);color:var(--moon);font:500 16px/1.4 "Barlow Semi Condensed",system-ui,sans-serif;overflow:hidden}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+h1,#cap,#fx{font-family:Bangers,Impact,sans-serif;font-weight:400;color:var(--moon);-webkit-text-stroke:.16em var(--ink);paint-order:stroke fill;margin:0}
+header{position:fixed;top:24px;left:18px;right:80px;pointer-events:none}
+h1{font-size:clamp(40px,8vmin,64px);line-height:1.05;transform:rotate(-3deg);transform-origin:left}
+header p{margin:8px 0 0;max-width:32ch;font-weight:700;-webkit-text-stroke:4px var(--ink);paint-order:stroke fill}
+button{font-family:inherit;font-weight:700;font-size:16px;line-height:1.1;min-height:46px;padding:8px 14px;color:var(--ink);background:var(--moon);border:3px solid var(--ink);border-radius:10px;box-shadow:3px 3px 0 var(--ink);cursor:pointer}
+button:active{transform:translate(2px,2px);box-shadow:1px 1px 0 var(--ink)}
+button[aria-pressed=true]{background:var(--straw)}
+button:focus-visible{outline:3px solid #5cf2e0;outline-offset:2px}
+#story{background:var(--red);color:#fff}
+#sound{position:fixed;top:16px;right:14px}
+nav{position:fixed;left:0;right:0;bottom:0;padding:14px;display:flex;flex-wrap:wrap;gap:10px;justify-content:center}
+nav div{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
+#cap{position:fixed;left:7%;right:12%;bottom:19%;text-align:center;font-size:clamp(28px,6.4vmin,54px);line-height:1.12;pointer-events:none;text-wrap:balance}
+#fx{position:fixed;left:0;top:0;white-space:nowrap;pointer-events:none;color:var(--straw);opacity:0}
+#hint{position:fixed;inset:auto 0 45%;text-align:center;font-weight:700;padding:20px}
+body.film header,body.film nav,body.film #sound{opacity:0;pointer-events:none}
+body.film nav,body.film #sound{visibility:hidden}
+#stop{position:fixed;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+[hidden]{display:none!important}
+@media(max-width:600px){nav{gap:8px;padding:10px}nav div{gap:6px}button{padding:8px 11px;font-size:15px}}
+</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+</head>
+<body>
+<canvas id="c" aria-label="El Silbón als 3D-Comicfigur in einer nächtlichen Savanne"></canvas>
+<header><h1>El Silbón</h1><p id="info">Der Pfeifer der Llanos trägt die Knochen seines Vaters im Sack.</p></header>
+<button id="sound" aria-pressed="false">Ton an</button>
+<nav aria-label="Steuerung">
+<div id="acts"></div>
+<div><button id="dist" aria-pressed="false">Er ist nah</button><button id="story">Story abspielen</button></div>
+</nav>
+<div id="fx" aria-hidden="true"></div>
+<div id="cap" aria-live="polite"></div>
+<button id="stop" hidden aria-label="Story beenden"></button>
+<p id="hint">Die Figur wird geladen …</p>
+<script type="module" src="js/main.js"></script>
+<script>
+addEventListener('error',()=>{const h=document.getElementById('hint');if(h&&!h.hidden)h.textContent='Die 3D-Szene konnte nicht geladen werden. Bitte neu laden oder einen Browser mit WebGL verwenden.'},true);
+addEventListener('unhandledrejection',()=>dispatchEvent(new Event('error')));
+</script>
+</body>
+</html>
